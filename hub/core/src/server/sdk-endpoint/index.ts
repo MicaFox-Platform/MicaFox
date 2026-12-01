@@ -16,7 +16,7 @@ import { createStateSender } from "./state.js";
 import type { StateSender } from "./state.js";
 import { checkLimits, checkUpgrade, KeyCache } from "./upgrade.js";
 import type { Refusal, UpgradeCheckOptions } from "./upgrade.js";
-import type { Access, KeyUses } from "../access/index.js";
+import type { Access, KeyScope, KeyUses } from "../access/index.js";
 import { sendProblem } from "../app/index.js";
 import type { HubApp } from "../app/index.js";
 import type { Settings } from "../config/index.js";
@@ -44,6 +44,8 @@ export interface SdkEndpointOptions {
   /** The SDK module of each feature the hub runs. */
   modules: readonly ProtocolModule[];
   bus: EventBus;
+  /** Test mode only: the seeded key's scope, which a connection without a key joins. */
+  keyless?: () => KeyScope | undefined;
   /** The connected instances each accepted `hello` is recorded in. */
   instances: Instances;
   log: Logger;
@@ -272,6 +274,7 @@ export const addSdkEndpoint = (app: HubApp, options: SdkEndpointOptions): SdkEnd
       lookupKey: options.access.lookupKey,
       counts: { total: () => sessions.size, ofKey: (keyId) => sessions.countOfKey(keyId) },
       limits: { maxConnections: settings.sdkMaxConnections, maxConnectionsPerKey: settings.sdkMaxConnectionsPerKey },
+      ...(options.keyless === undefined ? {} : { keyless: options.keyless }),
     },
     connections: new WeakMap(),
     counts,

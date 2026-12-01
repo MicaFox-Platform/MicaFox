@@ -48,8 +48,9 @@ For automated tests and test stacks, never for real data. With `MICAFOX_TEST_MOD
 hub seeds, on an empty database, the organization `Test`, the owner `owner@micafox.test`, the project `test` with
 its `production` environment, and a project key for it. SDK connections without a key join that environment too,
 so apps in Docker can use plain `ws://`. Without `MICAFOX_PUBLIC_URL` the public URL is `http://localhost:<port>`.
-When ready, the hub logs one `hub.started` line with `url`, `sdkUrl`, `orgId`, `projectId`, `environmentId`, and the
-password and key when it generated them. It starts within 2 s.
+When ready, the hub logs one `hub.started` line with `url`, `sdkUrl`, `orgId`, `projectId`, `environmentId`, and
+`testPassword` and `testProjectKey` when it generated them. A database that already holds the seed is used as it is,
+with its own password and key, so a restart on the same folder logs the ids only. It starts within 2 s.
 
 ```sh
 MICAFOX_TEST_MODE=true MICAFOX_DATABASE_URL=pglite:memory MICAFOX_PORT=0 \

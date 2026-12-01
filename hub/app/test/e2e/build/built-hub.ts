@@ -18,7 +18,7 @@ export const readMetafile = (): Metafile =>
   JSON.parse(readFileSync(path.join(DIST, "metafile.json"), "utf8")) as Metafile;
 
 // Environment lines read like a .env file, so the setting names stay as operators write them
-const envOf = (lines: readonly string[]): Record<string, string> =>
+export const envOf = (lines: readonly string[]): Record<string, string> =>
   Object.fromEntries(
     lines.map((line): [string, string] => {
       const separator = line.indexOf("=");

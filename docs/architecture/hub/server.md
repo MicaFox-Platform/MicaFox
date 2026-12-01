@@ -54,8 +54,8 @@ hub/core/src/server/
 ├── observability/    the pino logger with redaction, Prometheus metrics
 ├── events/           the event bus and the SSE events stream
 ├── jobs/             the scheduler, advisory locks, run counts, core jobs, feature jobs per organization, retention
-├── lifecycle/        createHub(), readiness steps, the start-up parts it wires (database, public URL, setup token,
-│                     features, jobs, listening), /healthz and /readyz, stop hooks, shutdown, runHub(),
+├── lifecycle/        createHub(), readiness steps, the start-up parts it wires (database, public URL, setup token or
+│                     test seed, features, jobs, listening), /healthz and /readyz, stop hooks, shutdown, runHub(),
 │                     runMigrations() for micafox-hub migrate
 ├── feature/          the feature contract, its registry, routes and entitlement gate: features.md
 ├── sdk-endpoint/     the SDK's WebSocket: sdk-endpoint.md
@@ -84,14 +84,17 @@ hub/core/src/server/
 1. `MICAFOX_TEST_MODE=true` starts the hub for automated tests and the Docker test stacks, from the same image and
    build. It refuses to start unless `MICAFOX_DATABASE_URL` is `pglite:memory` or `pglite:<folder>`, and logs a
    warning that it accepts SDK connections without a key.
-2. On an empty database it seeds the organization `Test`, the owner `owner@micafox.test` with
-   `MICAFOX_TEST_PASSWORD`, the project `test` with its `production` environment, and that environment's project
-   key from `MICAFOX_TEST_PROJECT_KEY`. A password or key not given is generated. A folder that already holds the
-   seed is used as it is, so a test can restart the hub on it and find its breakpoints.
+2. A readiness step, in place of the setup token, seeds on an empty database, in one transaction, the organization
+   `Test`, the owner `owner@micafox.test` with `MICAFOX_TEST_PASSWORD`, the project `test` with its `production`
+   environment, and that environment's project key from `MICAFOX_TEST_PROJECT_KEY`. A password or key not given is
+   generated. A folder that already holds the seed is used as it is, with its own password and key, so a test can
+   restart the hub on it and find its breakpoints. A database that holds any other organization, or a seed whose key
+   was revoked, stops the start with a message: test mode never mixes with other data.
 3. `MICAFOX_PORT=0` takes a free port. Without `MICAFOX_PUBLIC_URL`, the public URL is `http://localhost:<port>`
    once bound, so the origin check and cookies work on it.
-4. Turning ready logs `hub.started` with `url`, the SDK URL, the seeded ids, and the password and key when they were
-   generated. `tools/testkit` reads that line, logs in with `POST /api/v1/session` and drives the tests through the
+4. Turning ready logs `hub.started` with `url`, `sdkUrl`, the seeded `orgId`, `projectId` and `environmentId`, and
+   `testPassword` and `testProjectKey` when they were generated; the logger shows those two fields and no other
+   secret. `tools/testkit` reads that line, logs in with `POST /api/v1/session` and drives the tests through the
    public API, polling it until a status or snapshot appears.
 5. The [SDK endpoint](sdk-endpoint.md#connecting-an-sdk) lets a connection without a key into the seeded
    environment, so apps in Docker reach the hub over plain `ws://` by its host name. Everything else, limits and

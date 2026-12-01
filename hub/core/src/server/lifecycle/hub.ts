@@ -16,10 +16,11 @@ import {
   createStart,
   HubStateError,
   openDatabase,
-  setupTokenSteps,
+  ownerSteps,
+  testModeFields,
 } from "./startup.js";
 import { addAccess, createKeyUses } from "../access/index.js";
-import type { AccessOptions, ActorResolver } from "../access/index.js";
+import type { AccessOptions, ActorResolver, TestSeed } from "../access/index.js";
 import { createApp } from "../app/index.js";
 import type { AppOptions, HubApp } from "../app/index.js";
 import type { Settings } from "../config/index.js";
@@ -28,6 +29,7 @@ import type { Database } from "../db/index.js";
 import type { Events } from "../events/index.js";
 import { addFeatureRoutes } from "../feature/index.js";
 import type { Extension, Feature, FeatureRegistry, Gate, SdkApi } from "../feature/index.js";
+import type { Jobs } from "../jobs/index.js";
 import { createLogger } from "../observability/index.js";
 import type { HubLogger } from "../observability/index.js";
 import { createInstances, createSdkResend } from "../sdk-endpoint/index.js";
@@ -87,7 +89,12 @@ export const createSystemClock = (): Clock => ({
   },
 });
 
-const announceStarted = (log: Logger, options: HubOptions, settings: Settings): void => {
+const announceStarted = (
+  log: Logger,
+  options: HubOptions,
+  started: { url: string; settings: Settings; testSeed: TestSeed | undefined },
+): void => {
+  const { url, settings, testSeed } = started;
   log.info(
     {
       version: options.version,
@@ -95,6 +102,7 @@ const announceStarted = (log: Logger, options: HubOptions, settings: Settings): 
       features: options.features.map((feature) => feature.name),
       extension: options.extension?.features.map((feature) => feature.name) ?? [],
       settings: summarizeSettings(settings),
+      ...testModeFields(url, testSeed),
     },
     "hub.started",
   );
@@ -207,6 +215,29 @@ const accessOptionsOf = (parts: {
   ...(parts.options.actorResolver === undefined ? {} : { resolveActor: parts.options.actorResolver }),
 });
 
+// Runs the readiness steps, then starts the jobs, turns ready and announces the start
+const createBecomeReady =
+  (parts: {
+    lifecycle: ReturnType<typeof createRegistry>;
+    jobs: Jobs;
+    logger: HubLogger;
+    options: HubOptions;
+    settings: Settings;
+    testSeed: () => TestSeed | undefined;
+  }): ((url: string) => Promise<void>) =>
+  async (url) => {
+    const { lifecycle } = parts;
+    await runReadinessSteps(lifecycle.steps, lifecycle.signal);
+    lifecycle.signal.throwIfAborted();
+    lifecycle.turnReady();
+    parts.jobs.start();
+    announceStarted(parts.logger.log, parts.options, {
+      url,
+      settings: { ...parts.settings, publicUrl: url },
+      testSeed: parts.testSeed(),
+    });
+  };
+
 /** Checks every setting and builds the hub; throws a `ConfigError` with all problems when any is not valid. */
 export const createHub = (options: HubOptions): Hub => {
   const settings = loadSettings({ env: options.env, readFile: options.readFile ?? readSecretFile });
@@ -220,7 +251,8 @@ export const createHub = (options: HubOptions): Hub => {
     registry: featureParts.registry,
   });
   const publicUrl = createPublicUrl(settings.publicUrl);
-  steps.push(...setupTokenSteps({ settings, db, log: logger.log, publicUrl: publicUrl.get }));
+  const owner = ownerSteps({ settings, db, log: logger.log, publicUrl: publicUrl.get });
+  steps.push(...owner.steps);
   const lifecycle = createRegistry(steps);
   const events = addEvents({ log: logger.log, clock }, lifecycle.addStopHook);
   const keyUses = createKeyUses({ db, now: clock.now });
@@ -235,16 +267,12 @@ export const createHub = (options: HubOptions): Hub => {
     app,
     accessOptionsOf({ db, options, clock, publicUrl: publicUrl.get, featureParts, events, sdk, instances }),
   );
-  addSdk({ app, settings, access, keyUses, instances, featureParts, events, logger, clock }, lifecycle.addStopHook);
+  addSdk(
+    { app, settings, access, keyUses, instances, featureParts, events, logger, clock, testSeed: owner.testSeed },
+    lifecycle.addStopHook,
+  );
 
-  const becomeReady = async (url: string): Promise<void> => {
-    await runReadinessSteps(lifecycle.steps, lifecycle.signal);
-    lifecycle.signal.throwIfAborted();
-    lifecycle.turnReady();
-    jobs.start();
-    announceStarted(logger.log, options, { ...settings, publicUrl: url });
-  };
-
+  const becomeReady = createBecomeReady({ lifecycle, jobs, logger, options, settings, testSeed: owner.testSeed });
   const start = createStart({ app, settings, publicUrl, sealSteps: lifecycle.sealSteps, becomeReady });
 
   const stop = createStop({ app, hooks: () => lifecycle.hooks, db, logger, clock, beginStop: lifecycle.beginStop });

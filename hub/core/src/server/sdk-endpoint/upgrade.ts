@@ -108,6 +108,11 @@ export interface UpgradeCheckOptions {
   /** The connections now, in total and of a key. */
   counts: { total: () => number; ofKey: (keyId: string) => number };
   limits: { maxConnections: number; maxConnectionsPerKey: number };
+  /**
+   * Test mode only: where a connection without any `Authorization` header goes, or `undefined` while there is none;
+   * without the option such a connection is 401.
+   */
+  keyless?: () => KeyScope | undefined;
 }
 
 const refuse = (problem: ProblemName, detail: string): UpgradeDecision => ({ refusal: { problem, detail } });
@@ -127,6 +132,11 @@ const findKey = async (token: string, options: UpgradeCheckOptions): Promise<Key
   return found;
 };
 
+// Test mode: a connection without a key joins the seeded key's scope. Without one yet, which is while the hub starts
+// or after the seeded key was revoked, the SDK is asked to back off as it is when the key lookup cannot answer.
+const keylessDecision = (key: KeyScope | undefined): UpgradeDecision =>
+  key === undefined ? refuse("not-ready", "The hub has no project key for a connection without one") : { key };
+
 /**
  * Finds the key of a `GET /sdk`: a well-formed bearer token of an active key. A replica at its most connections is
  * refused before the lookup; `checkLimits` checks again once the key is known. Throws when the key is not cached and
@@ -136,6 +146,9 @@ export const checkUpgrade = async (
   authorization: string | undefined,
   options: UpgradeCheckOptions,
 ): Promise<UpgradeDecision> => {
+  if (authorization === undefined && options.keyless !== undefined) {
+    return keylessDecision(options.keyless());
+  }
   const token = BEARER.exec(authorization ?? "")?.[1];
   if (token === undefined) {
     return refuse("unauthenticated", "A project key is required as a bearer token");
