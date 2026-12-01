@@ -7,9 +7,13 @@ const MAX_DEPTH = 16;
 // on purpose, since a hidden count costs less than a leaked secret
 const SECRET_WORDS = ["authorization", "cookie", "password", "token", "secret"];
 
+// The one secrets a log line shows: test mode's generated password and key in `hub.started`, which a test reads to log
+// in and to start its apps; test mode holds no real data (ADR 0037)
+const REVEALED = new Set(["testPassword", "testProjectKey"]);
+
 const isSecretKey = (key: string): boolean => {
   const name = key.toLowerCase();
-  return SECRET_WORDS.some((word) => name.includes(word));
+  return !REVEALED.has(key) && SECRET_WORDS.some((word) => name.includes(word));
 };
 
 // Class instances such as a request, a socket or an Error are left to pino's serializers: walking them

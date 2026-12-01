@@ -11,6 +11,6 @@ export const addTenancyRoutes = (app: HubApp, authorization: Authorization, bus:
 };
 
 export { normalizeName } from "./names.js";
-export { listOrgIds } from "./queries.js";
+export { insertProject, listEnvironments, listOrgIds, listProjects } from "./queries.js";
 
 export { environmentParams, nameBody, orgParams } from "./schemas.js";

@@ -75,6 +75,38 @@ describe("checkUpgrade", () => {
     ]);
   });
 
+  it("lets a request without an Authorization header join the keyless scope of test mode", async () => {
+    const { options } = setup({ keyless: () => KEY });
+
+    expect(await checkUpgrade(undefined, options)).toEqual({ key: KEY });
+  });
+
+  it("still checks a project key that is sent in test mode", async () => {
+    const { options } = setup({ keyless: () => KEY });
+
+    expect(await checkUpgrade(bearer(`mfx_pk_${"b".repeat(43)}`), options)).toMatchObject({
+      refusal: { problem: "forbidden" },
+    });
+  });
+
+  it("does not take a header that is not a bearer token for a keyless connection in test mode", async () => {
+    const { options } = setup({ keyless: () => KEY });
+
+    expect(await checkUpgrade(`Basic ${TOKEN}`, options)).toMatchObject({ refusal: { problem: "unauthenticated" } });
+  });
+
+  it("treats an empty Authorization header as a key that is missing, not as a keyless connection", async () => {
+    const { options } = setup({ keyless: () => KEY });
+
+    expect(await checkUpgrade("", options)).toMatchObject({ refusal: { problem: "unauthenticated" } });
+  });
+
+  it("asks the SDK to back off with not-ready while the keyless scope is not known", async () => {
+    const { options } = setup({ keyless: () => undefined });
+
+    expect(await checkUpgrade(undefined, options)).toMatchObject({ refusal: { problem: "not-ready" } });
+  });
+
   it("refuses a token that is not a project key with forbidden, without asking the database", async () => {
     const { options, database } = setup();
     database.isDown = true;

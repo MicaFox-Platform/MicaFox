@@ -76,6 +76,9 @@ hub/core/src/server/access/
 │   ├── resolver.ts   the actor of a request from its cookie: 7 and 30 days, the last use
 │   ├── login.ts      the throttle, scrypt, the same 401 for every failure
 │   └── session-routes.ts, schemas.ts, queries.ts, dependencies.ts
+├── test-seed/        test mode's organization `Test`, its owner, project `test`, `production` and key
+│   ├── index.ts      exports the seed step's function and its error
+│   └── seed.ts       seeds an empty database in one transaction, or finds the seed an earlier start made
 ├── password/         scrypt hashes, at most 4 at once, and the hash that replaces a weaker one
 ├── throttle/         the limit per IP of the routes that check a secret, and the backoff per email
 ├── tokens/           createToken and hashToken: opaque prefixed tokens (ADR 0030)

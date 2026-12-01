@@ -25,6 +25,25 @@ describe("redactSecrets", () => {
     });
   });
 
+  // `hub.started` of test mode carries them, so a test can log in and start its apps (ADR 0037)
+  it("shows the password and key that test mode generated", () => {
+    expect(redactSecrets({ testPassword: "pw", testProjectKey: "mfx_pk_a", setupToken: "t" })).toEqual({
+      testPassword: "pw",
+      testProjectKey: "mfx_pk_a",
+      setupToken: "[redacted]",
+    });
+  });
+
+  it("shows only those exact names, so a field that merely resembles them stays hidden", () => {
+    // Names as a log line could carry them, which the naming rule of object literals would refuse
+    const logged = Object.fromEntries([
+      ["TESTPASSWORD", "pw"],
+      ["testPasswords", "pw"],
+    ]);
+
+    expect(Object.values(redactSecrets(logged))).toEqual(["[redacted]", "[redacted]"]);
+  });
+
   it("redacts at any depth, inside arrays too", () => {
     const logged = redactSecrets({
       req: { headers: { authorization: "Bearer a", accept: "*/*" } },

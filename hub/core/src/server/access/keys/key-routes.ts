@@ -19,12 +19,13 @@ import type { Authorization } from "../authorization/index.js";
 import { environmentParams, nameBody, normalizeName } from "../tenancy/index.js";
 import { createToken, hashToken } from "../tokens/index.js";
 
-const KEY_PREFIX = "mfx_pk_";
+/** What every project key starts with (ADR 0030). */
+export const KEY_PREFIX = "mfx_pk_";
 // What the keys list shows to tell keys apart: `mfx_pk_` and 5 characters of the secret
-const DISPLAY_PREFIX_LENGTH = 12;
+export const DISPLAY_PREFIX_LENGTH = 12;
 
 /** The app's `MICAFOX_HUB_URL`: the SDK endpoint `/sdk` under the public URL, over `wss:`, or `ws:` on plain HTTP. */
-const sdkUrlOf = (publicUrl: string): string => {
+export const sdkUrlOf = (publicUrl: string): string => {
   const url = new URL(publicUrl);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   url.pathname = `${url.pathname.replace(/\/$/, "")}/sdk`;

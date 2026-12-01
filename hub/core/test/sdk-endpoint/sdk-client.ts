@@ -139,8 +139,8 @@ export const connectSdk = async (
 };
 
 /** Opens `GET /sdk` and fails the test unless the hub upgrades it. */
-export const openSdk = async (url: string, token: string): Promise<SdkClient> => {
-  const result = await connectSdk(url, { token });
+export const openSdk = async (url: string, token?: string): Promise<SdkClient> => {
+  const result = await connectSdk(url, token === undefined ? {} : { token });
   if ("status" in result) {
     throw new Error(`The hub refused the upgrade with ${String(result.status)}`);
   }

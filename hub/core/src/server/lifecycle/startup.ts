@@ -2,8 +2,8 @@ import type { Logger } from "pino";
 
 import type { ReadinessStep } from "./readiness.js";
 import type { Clock, StopHook } from "./shutdown.js";
-import { createEntitlements, ensureSetupToken } from "../access/index.js";
-import type { Access, Entitlements, KeyUses } from "../access/index.js";
+import { createEntitlements, ensureSetupToken, ensureTestSeed, sdkUrlOf } from "../access/index.js";
+import type { Access, Entitlements, KeyScope, KeyUses, TestSeed } from "../access/index.js";
 import type { HubApp } from "../app/index.js";
 import type { Settings } from "../config/index.js";
 import { connect, CORE_MIGRATIONS, createDatabase, migrate } from "../db/index.js";
@@ -80,28 +80,77 @@ export const createPublicUrl = (initial: string | undefined): { get: () => strin
   };
 };
 
-// The readiness step that makes the setup token; test mode seeds its owner instead, so no token exists there
-export const setupTokenSteps = (parts: {
+/** The first owner's step and what it made: in test mode the seeded organization, else the setup token. */
+export interface OwnerSteps {
+  steps: ReadinessStep[];
+  /** The seed once its step has run; always `undefined` outside test mode. */
+  testSeed: () => TestSeed | undefined;
+}
+
+/**
+ * The readiness step that makes the first owner: the one-time setup token, or in test mode the seed of a known
+ * owner, project and key, so no token exists there.
+ */
+export const ownerSteps = (parts: {
   settings: Settings;
   db: Database;
   log: Logger;
   publicUrl: () => string;
-}): ReadinessStep[] =>
-  parts.settings.testMode
-    ? []
-    : [
+}): OwnerSteps => {
+  const { settings, db, log } = parts;
+  let seed: TestSeed | undefined;
+  if (!settings.testMode) {
+    return {
+      steps: [
         {
           name: "setup-token",
           run: async () => {
             await ensureSetupToken({
-              db: parts.db,
-              log: parts.log,
+              db,
+              log,
               publicUrl: parts.publicUrl,
-              configuredToken: parts.settings.setupToken,
+              configuredToken: settings.setupToken,
             });
           },
         },
-      ];
+      ],
+      testSeed: () => undefined,
+    };
+  }
+  return {
+    steps: [
+      {
+        name: "test-seed",
+        run: async () => {
+          log.warn(
+            "Test mode: SDK connections without a project key join the seeded environment. Never use it for real data",
+          );
+          seed = await ensureTestSeed(db, { password: settings.testPassword, key: settings.testProjectKey });
+          if (seed.isReused && (settings.testPassword !== undefined || settings.testProjectKey !== undefined)) {
+            log.warn(
+              "Test mode: the database holds the seed already, so MICAFOX_TEST_PASSWORD and MICAFOX_TEST_PROJECT_KEY are ignored",
+            );
+          }
+        },
+      },
+    ],
+    testSeed: () => seed,
+  };
+};
+
+/** What `hub.started` adds in test mode: where the hub is, the seeded ids, and the secrets this start generated. */
+export const testModeFields = (url: string, seed: TestSeed | undefined): Record<string, unknown> =>
+  seed === undefined
+    ? {}
+    : {
+        url,
+        sdkUrl: sdkUrlOf(url),
+        orgId: seed.scope.orgId,
+        projectId: seed.scope.projectId,
+        environmentId: seed.scope.environmentId,
+        ...(seed.password === undefined ? {} : { testPassword: seed.password }),
+        ...(seed.key === undefined ? {} : { testProjectKey: seed.key }),
+      };
 
 /** The checked features, their entitlements and the gate over both. */
 export interface FeatureParts {
@@ -182,6 +231,21 @@ export const addJobs = (
   return jobs;
 };
 
+// Where a connection without a key goes: the seeded key's scope, until that key is revoked. A revoke closes the key's
+// sessions, which must not come back without a key.
+const createKeyless = (parts: {
+  access: Access;
+  testSeed: () => TestSeed | undefined;
+}): (() => KeyScope | undefined) => {
+  let isRevoked = false;
+  parts.access.onKeyRevoked((key) => {
+    if (key.keyId === parts.testSeed()?.scope.keyId) {
+      isRevoked = true;
+    }
+  });
+  return () => (isRevoked ? undefined : parts.testSeed()?.scope);
+};
+
 /**
  * Adds the SDK endpoint and the stop hook that closes its sessions with 1001 before the drain: an open WebSocket
  * would hold the drain until its peer closes.
@@ -197,6 +261,7 @@ export const addSdk = (
     events: Events;
     logger: HubLogger;
     clock: Clock;
+    testSeed: () => TestSeed | undefined;
   },
   addStopHook: (name: string, run: () => Promise<void>, options?: { phase?: StopHook["phase"] }) => void,
 ): void => {
@@ -211,6 +276,7 @@ export const addSdk = (
     log: parts.logger.log,
     warnCollapsed: parts.logger.warnCollapsed,
     clock: parts.clock,
+    ...(parts.settings.testMode ? { keyless: createKeyless(parts) } : {}),
   });
   addStopHook("sdk-endpoint", endpoint.closeAll, { phase: "before-drain" });
 };

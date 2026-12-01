@@ -71,7 +71,8 @@ hub/core/src/server/sdk-endpoint/
    accepts it, even from a lookup that was running. Before any upgrade it answers, with a problem body and a
    `detail`:
    - 401 without a bearer token, except in [test mode](server.md#running-in-test-mode), where a connection
-     without one joins the seeded environment; 403 for an unknown or revoked key; the SDK then waits its longest
+     without an `Authorization` header joins the seeded environment, counted against the seeded key's limits; a
+     header with a key is checked as always; 403 for an unknown or revoked key; the SDK then waits its longest
      delay;
    - 429 over `MICAFOX_SDK_MAX_CONNECTIONS` (1000 per replica) or `MICAFOX_SDK_MAX_CONNECTIONS_PER_KEY` (500);
    - 503 while the hub is not ready, or when Postgres is down and the key is not cached; the SDK backs off as usual.

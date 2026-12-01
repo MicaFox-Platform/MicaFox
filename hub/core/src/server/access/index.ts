@@ -20,10 +20,12 @@ export { inOrganization, inOwningOrg, requireCan } from "./authorization/index.j
 export type { Actor, ActorResolver, Authorization, OrgContext } from "./authorization/index.js";
 export { createEntitlements } from "./entitlements/index.js";
 export type { EntitlementSource, Entitlements, OrgEntitlements } from "./entitlements/index.js";
-export { createKeyUses } from "./keys/index.js";
+export { createKeyUses, sdkUrlOf } from "./keys/index.js";
 export type { KeyRevokedListener, KeyScope, KeyUses } from "./keys/index.js";
 export { deleteExpiredSessions } from "./sessions/index.js";
 export { ensureSetupToken } from "./setup/index.js";
+export { ensureTestSeed, TestSeedError } from "./test-seed/index.js";
+export type { TestSeed, TestSeedGiven } from "./test-seed/index.js";
 export type { SetupTokenOptions } from "./setup/index.js";
 export { listOrgIds } from "./tenancy/index.js";
 export { hashToken } from "./tokens/index.js";
