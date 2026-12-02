@@ -30,7 +30,7 @@ export type { Database, HubTables } from "./scope.js";
 export interface DatabaseOptions {
   /** `postgres://…`, `pglite:memory` or `pglite:<folder>`. */
   url: string;
-  /** The migrated `.tar.gz` a `pglite:memory` or a new `pglite:<folder>` starts from; ignored on Postgres. */
+  /** The migrated `.tar.gz`, or `.tar`, a `pglite:memory` or a new `pglite:<folder>` starts from; ignored on Postgres. */
   pgliteSeed?: string;
   poolSize: number;
   log: Logger;

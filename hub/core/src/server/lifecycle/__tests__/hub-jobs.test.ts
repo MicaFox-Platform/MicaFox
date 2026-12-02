@@ -1,5 +1,5 @@
 import { sql } from "kysely";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, inject, it } from "vitest";
 
 import { ORG_A } from "../../../../test/db/test-database.js";
 import { emptyFeature } from "../../../../test/feature/fixtures.js";
@@ -23,6 +23,7 @@ const createWithOrganization = (features: readonly Feature[], clock?: Clock): Hu
     build: "basic-hub",
     features,
     logStream: captureLog().stream,
+    pgliteSeed: inject("pgliteSeed"),
     ...(clock === undefined ? {} : { clock }),
   });
   hubs.push(hub);

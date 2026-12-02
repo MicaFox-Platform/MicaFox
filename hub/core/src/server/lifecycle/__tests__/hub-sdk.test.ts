@@ -1,6 +1,6 @@
 import { sql } from "kysely";
 import net from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, inject, it } from "vitest";
 
 import { addProjectKey } from "../../../../test/access/project-key.js";
 import { ORG_A } from "../../../../test/db/test-database.js";
@@ -39,6 +39,7 @@ const createHeldHub = (): Setup => {
     build: "basic-hub",
     features: [emptyFeature("debugger", { protocol: protocolModule("debugger") })],
     logStream: log.stream,
+    pgliteSeed: inject("pgliteSeed"),
     actorResolver: async () => await Promise.resolve(ADMIN),
   });
   hubs.push(hub);

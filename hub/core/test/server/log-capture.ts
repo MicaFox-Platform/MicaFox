@@ -5,6 +5,8 @@ export interface LogCapture {
   stream: Writable;
   lines: () => Array<Record<string, unknown>>;
   text: () => string;
+  /** Forgets what was written, for a log that outlives one test. */
+  clear: () => void;
 }
 
 export const captureLog = (): LogCapture => {
@@ -18,6 +20,9 @@ export const captureLog = (): LogCapture => {
   return {
     stream,
     text: () => written.join(""),
+    clear: () => {
+      written.length = 0;
+    },
     lines: () =>
       written
         .join("")

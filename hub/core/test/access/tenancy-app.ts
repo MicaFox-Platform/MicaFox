@@ -10,7 +10,7 @@ import { addFeatureRoutes, createFeatureRegistry, createGate } from "../../src/s
 import type { Extension, Feature, SdkApi } from "../../src/server/feature/index.js";
 import { createInstances } from "../../src/server/sdk-endpoint/index.js";
 import type { Instances } from "../../src/server/sdk-endpoint/index.js";
-import { openTestDatabase, ORG_A, ORG_B } from "../db/test-database.js";
+import { openSharedTestDatabase, ORG_A, ORG_B } from "../db/test-database.js";
 import type { TestDatabase } from "../db/test-database.js";
 import { createTestEvents } from "../events/test-events.js";
 import { createTestApp } from "../server/app.js";
@@ -75,15 +75,21 @@ const resolveTestActor: ActorResolver = async (request) => {
 
 // The test database, migrated, with organizations A and B
 const openDatabaseWithOrganizations = async (): Promise<TestDatabase> => {
-  const test = await openTestDatabase({ migrated: true });
-  await migrate(
-    test.db,
-    { url: test.ownerUrl ?? test.url, packages: [CORE_MIGRATIONS], log: test.logger },
-    new AbortController().signal,
-  );
-  await test.db.system("test: add the organizations", async (trx) => {
-    await sql`insert into orgs (id, name) values (${ORG_A}, 'Acme'), (${ORG_B}, 'Globex')`.execute(trx);
-  });
+  const test = await openSharedTestDatabase();
+  // A setup that fails still empties the shared database, so the next test does not fail on this one's rows
+  try {
+    await migrate(
+      test.db,
+      { url: test.ownerUrl ?? test.url, packages: [CORE_MIGRATIONS], log: test.logger },
+      new AbortController().signal,
+    );
+    await test.db.system("test: add the organizations", async (trx) => {
+      await sql`insert into orgs (id, name) values (${ORG_A}, 'Acme'), (${ORG_B}, 'Globex')`.execute(trx);
+    });
+  } catch (error) {
+    await test.close();
+    throw error;
+  }
   return test;
 };
 

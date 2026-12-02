@@ -1,5 +1,5 @@
 import net from "node:net";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, inject, it, vi } from "vitest";
 
 import { emptyFeature } from "../../../../test/feature/fixtures.js";
 import { envOf, TEST_MODE_LINES } from "../../../../test/server/env.js";
@@ -7,6 +7,9 @@ import { get, openSlowRequest } from "../../../../test/server/http.js";
 import { captureLog } from "../../../../test/server/log-capture.js";
 import type { RunHubProcess } from "../index.js";
 import { runHub } from "../run-hub.js";
+
+// Hubs that listen start from the migrated seed, so none of them runs the migrations on a new PGlite
+const pgliteSeed = inject("pgliteSeed");
 
 interface Gate {
   promise: Promise<void>;
@@ -96,7 +99,7 @@ describe("runHub", () => {
       "MICAFOX_DATABASE_URL=mysql://app:hunter2@db/hub",
     ]);
 
-    await runHub({ version: "1", build: "hub", features: [] }, proc);
+    await runHub({ version: "1", build: "hub", features: [], pgliteSeed }, proc);
 
     expect(exits).toEqual([1]);
     expect(stderr()).toContain("MICAFOX_PUBLIC_URL: required");
@@ -114,6 +117,7 @@ describe("runHub", () => {
       {
         version: "1",
         build: "hub",
+        pgliteSeed,
         features: [emptyFeature("debugger"), emptyFeature("debugger"), emptyFeature("Probes")],
       },
       proc,
@@ -133,6 +137,7 @@ describe("runHub", () => {
       {
         version: "1",
         build: "hub",
+        pgliteSeed,
         features: [emptyFeature("debugger")],
         configure: (hub) => {
           hub.addStopHook(
@@ -168,7 +173,7 @@ describe("runHub", () => {
 
   it("stops on SIGINT too", async () => {
     const { proc, signal, exited } = createProcess(TEST_MODE_LINES);
-    await runHub({ version: "1", build: "hub", features: [] }, proc);
+    await runHub({ version: "1", build: "hub", features: [], pgliteSeed }, proc);
 
     signal("SIGINT");
 
@@ -182,6 +187,7 @@ describe("runHub", () => {
       {
         version: "1",
         build: "hub",
+        pgliteSeed,
         features: [],
         configure: (hub) => {
           hub.addStopHook("flush", () => hold.promise, { phase: "before-drain" });
@@ -205,6 +211,7 @@ describe("runHub", () => {
       {
         version: "1",
         build: "hub",
+        pgliteSeed,
         features: [],
         configure: (hub) => {
           hub.addStopHook("stuck", () => new Promise<void>(() => undefined));
@@ -227,6 +234,7 @@ describe("runHub", () => {
       {
         version: "1",
         build: "hub",
+        pgliteSeed,
         features: [],
         configure: (hub) => {
           hub.addStopHook("slow", async () => {
@@ -271,7 +279,7 @@ describe("runHub when the hub cannot start", () => {
       `MICAFOX_PORT=${String(port)}`,
     ]);
 
-    await runHub({ version: "1", build: "hub", features: [] }, proc);
+    await runHub({ version: "1", build: "hub", features: [], pgliteSeed }, proc);
 
     await expect(exited).resolves.toBe(1);
     expect(log.lines()).toContainEqual(expect.objectContaining({ msg: "The hub could not start", level: "error" }));
@@ -285,6 +293,7 @@ describe("runHub when the hub cannot start", () => {
       {
         version: "1",
         build: "hub",
+        pgliteSeed,
         features: [],
         configure: (hub) => {
           hub.addReadinessStep("migrations", () =>
@@ -314,6 +323,7 @@ describe("runHub when the hub cannot start", () => {
       {
         version: "1",
         build: "hub",
+        pgliteSeed,
         features: [],
         configure: (hub) => {
           hub.addReadinessStep("migrations", (stepSignal) => {
@@ -342,6 +352,7 @@ describe("runHub when the hub cannot start", () => {
       {
         version: "1",
         build: "hub",
+        pgliteSeed,
         features: [],
         configure: (hub) => {
           // The hub is the boundary of runHub: a stop that breaks stands for a bug in any part of it
@@ -366,6 +377,7 @@ describe("runHub when the hub cannot start", () => {
         {
           version: "1",
           build: "hub",
+          pgliteSeed,
           features: [],
           configure: () => {
             throw bug;
@@ -382,6 +394,7 @@ describe("runHub when the hub cannot start", () => {
       {
         version: "1",
         build: "hub",
+        pgliteSeed,
         features: [],
         configure: (hub) => {
           // A stop that hangs anywhere, such as in a plugin's close, stands for any part of the hub

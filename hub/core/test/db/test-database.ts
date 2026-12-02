@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import pg from "pg";
 import pino from "pino";
 import type { Logger } from "pino";
-import { inject } from "vitest";
+import { afterAll, inject } from "vitest";
 
 import { addOrgPolicy, createDatabase } from "../../src/server/db/index.js";
 import type { Database } from "../../src/server/db/index.js";
@@ -101,8 +101,9 @@ const createPostgresScratch = async (adminUrl: string): Promise<PostgresScratch>
 
 /**
  * Opens the test database: PGlite in memory, or a scratch database on `MICAFOX_TEST_DATABASE_URL`. A `migrated` one on
- * PGlite starts from the seed with hub-core's migrations run, so migrating it again finds nothing to run; on Postgres
- * it starts empty, and the caller's migration runs them.
+ * PGlite starts from the seed with hub-core's migrations run, so migrating it again finds nothing to run; any other
+ * starts from the seed of an empty database, as a new PGlite would, only faster. On Postgres both start empty, and
+ * the caller's migration runs them.
  */
 export const openTestDatabase = async (
   options: { poolSize?: number; migrated?: boolean } = {},
@@ -115,7 +116,9 @@ export const openTestDatabase = async (
   const logger = pino({ level: "debug" }, log.stream);
   const db = createDatabase({
     url,
-    ...(options.migrated === true && scratch === undefined ? { pgliteSeed: inject("pgliteSeed") } : {}),
+    ...(scratch === undefined
+      ? { pgliteSeed: inject(options.migrated === true ? "pgliteSeed" : "pgliteEmptySeed") }
+      : {}),
     poolSize: options.poolSize ?? 10,
     log: logger,
     warnCollapsed: (key, fields) => {
@@ -167,3 +170,75 @@ export const bodiesSeenBy = async (handle: Kysely<unknown>): Promise<string[]> =
 /** The bodies of the notes that `orgId` sees. */
 export const notesOf = async (db: Database, orgId: string): Promise<string[]> =>
   await db.forOrg(orgId, async (trx) => await bodiesSeenBy(trx));
+
+// The tables of the migrations' history, which a reset keeps
+const HISTORY_PREFIX = "micafox_migrations_";
+
+const publicTables = async (db: Database): Promise<string[]> => {
+  const { rows } = await sql<{ tablename: string }>`
+    select tablename from pg_tables where schemaname = 'public' order by tablename
+  `.execute(db.global);
+  return rows.map((row) => row.tablename);
+};
+
+interface SharedDatabase {
+  test: TestDatabase;
+  /** The tables the migrations made: a reset empties these and drops every other. */
+  tables: string[];
+}
+
+let shared: Promise<SharedDatabase> | undefined;
+
+// A PGlite takes 0.1 s to start, a reset 0.01 s. The database lives as long as the test file, then this hook
+// closes it; a test file is one module registry, so one database per file. The hook is registered when the module
+// loads, an exception to "no side effects at module load": Vitest refuses a hook added from inside a test, and in a
+// file that never opens the shared database it does nothing
+afterAll(async () => {
+  const database = await shared?.catch(() => undefined);
+  shared = undefined;
+  await database?.test.close();
+});
+
+const resetShared = async ({ test, tables }: SharedDatabase): Promise<void> => {
+  const extra = (await publicTables(test.db)).filter((table) => !tables.includes(table));
+  await test.db.system("test: reset the shared database", async (trx) => {
+    for (const table of extra) {
+      await sql`drop table ${sql.table(table)} cascade`.execute(trx);
+    }
+    const emptied = tables.filter((table) => !table.startsWith(HISTORY_PREFIX));
+    if (emptied.length > 0) {
+      await sql`truncate ${sql.join(emptied.map((table) => sql.table(table)))} restart identity cascade`.execute(trx);
+    }
+  });
+  test.log.clear();
+};
+
+/**
+ * `openTestDatabase({ migrated: true })` for a test file whose tests depend on no rows of another test: the first test
+ * opens the database, each `close` empties the migrated tables and drops every other table for the next, and the
+ * file's end closes it. On Postgres every test gets a scratch database of its own, as `openTestDatabase` gives.
+ *
+ * The reset leaves everything else as it is, so a test on it must not change a migrated table (`alter`, an index),
+ * create anything but tables (roles, functions, types, views, policies), change session settings, hold a lock,
+ * transaction or `listen` past its `close`, or run concurrently with another test of its file. Tests that need any
+ * of that, or a database that was never shared, call `openTestDatabase`.
+ */
+export const openSharedTestDatabase = async (): Promise<TestDatabase> => {
+  if (isOnPostgres) {
+    return await openTestDatabase({ migrated: true });
+  }
+  shared ??= openTestDatabase({ migrated: true }).then(async (test) => ({ test, tables: await publicTables(test.db) }));
+  const database = await shared;
+  return {
+    ...database.test,
+    close: async () => {
+      try {
+        await resetShared(database);
+      } catch (error) {
+        shared = undefined;
+        await database.test.close().catch(() => undefined);
+        throw error;
+      }
+    },
+  };
+};
