@@ -57,8 +57,19 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
 
+      # The self-installer can hang on its download until the job times out: give it 2 minutes, then one more try
       - name: Setup pnpm
+        id: pnpm
         uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          version: 10.26.2
+
+      - name: Setup pnpm (retry)
+        if: ${{ steps.pnpm.outcome != 'success' }}
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+        timeout-minutes: 2
         with:
           version: 10.26.2
 
@@ -175,8 +186,19 @@ jobs:
         with:
           node-version: 22.13.0
 
+      # The self-installer can hang on its download until the job times out: give it 2 minutes, then one more try
       - name: Setup pnpm
+        id: pnpm
         uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          version: 10.26.2
+
+      - name: Setup pnpm (retry)
+        if: ${{ steps.pnpm.outcome != 'success' }}
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+        timeout-minutes: 2
         with:
           version: 10.26.2
 
@@ -225,8 +247,19 @@ jobs:
         with:
           node-version: 22.13.0
 
+      # The self-installer can hang on its download until the job times out: give it 2 minutes, then one more try
       - name: Setup pnpm
+        id: pnpm
         uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          version: 10.26.2
+
+      - name: Setup pnpm (retry)
+        if: ${{ steps.pnpm.outcome != 'success' }}
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+        timeout-minutes: 2
         with:
           version: 10.26.2
 
