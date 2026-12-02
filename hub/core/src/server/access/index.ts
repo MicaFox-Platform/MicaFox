@@ -5,6 +5,7 @@ import type { Entitlements } from "./entitlements/index.js";
 import { addKeyRoutes, createKeyLookup, createRevokeHooks } from "./keys/index.js";
 import type { KeyRevokedListener, KeyScope } from "./keys/index.js";
 import { createPasswordHasher } from "./password/index.js";
+import type { PasswordHasher } from "./password/index.js";
 import { addLoginRoute, addOriginCheck, addSessionRoutes, createSessionResolver } from "./sessions/index.js";
 import type { SessionDependencies } from "./sessions/index.js";
 import { addSetupRoute } from "./setup/index.js";
@@ -46,6 +47,8 @@ export interface AccessOptions {
   publicUrl: () => string;
   /** The clock in milliseconds; `Date.now` by default. */
   now?: () => number;
+  /** Hashes and checks passwords; the hub's own with scrypt at full cost by default, and tests give a cheaper one. */
+  passwords?: PasswordHasher;
 }
 
 /** What the rest of the hub uses of access. */
@@ -66,7 +69,7 @@ export const addAccess = (app: HubApp, options: AccessOptions): Access => {
   const now = options.now ?? Date.now;
   const deps: SessionDependencies = {
     db: options.db,
-    passwords: createPasswordHasher(),
+    passwords: options.passwords ?? createPasswordHasher(),
     emailBackoff: createEmailBackoff(now),
     publicUrl: options.publicUrl,
     streams: options.events.streams,

@@ -1,7 +1,7 @@
 import { sql } from "kysely";
 import http from "node:http";
 import net from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, inject, it } from "vitest";
 
 import { ORG_A } from "../../../../test/db/test-database.js";
 import { emptyFeature, fixtureExtension } from "../../../../test/feature/fixtures.js";
@@ -24,6 +24,7 @@ const create = (lines: readonly string[] = TEST_MODE_LINES): { hub: Hub; log: Re
     build: "basic-hub",
     features: [emptyFeature("debugger")],
     logStream: log.stream,
+    pgliteSeed: inject("pgliteSeed"),
   });
   hubs.push(hub);
   return { hub, log };
@@ -95,6 +96,7 @@ describe("createHub", () => {
       features: [emptyFeature("debugger")],
       extension: fixtureExtension(),
       logStream: captureLog().stream,
+      pgliteSeed: inject("pgliteSeed"),
     });
     hubs.push(hub);
 
@@ -202,6 +204,7 @@ describe("createHub", () => {
       build: "basic-hub",
       features: [],
       logStream: captureLog().stream,
+      pgliteSeed: inject("pgliteSeed"),
       actorResolver: async () => await Promise.resolve({ userId: "u1", memberships: [] }),
     });
     hubs.push(hub);
@@ -412,6 +415,7 @@ describe("createHub", () => {
       build: "basic-hub",
       features: [],
       logStream: captureLog().stream,
+      pgliteSeed: inject("pgliteSeed"),
       actorResolver: async () =>
         await Promise.resolve({ userId: "u1", memberships: [{ orgId: ORG_A, role: "owner" }] }),
     });

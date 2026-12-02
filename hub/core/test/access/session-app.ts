@@ -3,10 +3,11 @@ import { sql } from "kysely";
 
 import { addAccess, createEntitlements } from "../../src/server/access/index.js";
 import { createPasswordHasher } from "../../src/server/access/password/index.js";
+import type { PasswordHasher } from "../../src/server/access/password/index.js";
 import type { HubApp } from "../../src/server/app/index.js";
 import { CORE_MIGRATIONS, migrate } from "../../src/server/db/index.js";
 import type { Events } from "../../src/server/events/index.js";
-import { openTestDatabase, ORG_A } from "../db/test-database.js";
+import { openSharedTestDatabase, ORG_A } from "../db/test-database.js";
 import type { TestDatabase } from "../db/test-database.js";
 import { createTestEvents } from "../events/test-events.js";
 import { createTestApp } from "../server/app.js";
@@ -33,17 +34,27 @@ export interface SessionApp {
   close: () => Promise<void>;
 }
 
-/** What a test may choose: the public URL, and an app without the seeded users. */
+/** What a test may choose: the public URL, an app without the seeded users, and the hasher. */
 export interface SessionAppOptions {
   publicUrl?: string;
   /** Skips the seeded users, for tests of the setup. */
   isEmpty?: boolean;
+  /**
+   * The hasher of the access plugin: the cheap one by default; `"hub"` gives the plugin none, so it makes its own as
+   * the hub does, for a test of the hub's parameters; or one the test gives.
+   */
+  passwords?: "cheap" | "hub" | PasswordHasher;
 }
 
-// The same hash for every test of the file: scrypt at the hub's parameters takes a few hundred milliseconds
+// scrypt at the hub's parameters takes 0.16 s a check and a login test checks a hundred of them, and none of these
+// tests is about the cost: the hasher keeps scrypt and its format at the cheapest cost Node accepts, while
+// password/__tests__ covers the real parameters
+const cheapPasswords = createPasswordHasher({ cost: 2, blockSize: 1, parallelization: 1 });
+
+// The same hash for every test of the file
 const hashes = new Map<string, Promise<string>>();
 const hashOf = async (password: string): Promise<string> => {
-  const cached = hashes.get(password) ?? createPasswordHasher().hash(password);
+  const cached = hashes.get(password) ?? cheapPasswords.hash(password);
   hashes.set(password, cached);
   return await cached;
 };
@@ -67,28 +78,49 @@ export const cookieOf = (response: LightMyRequestResponse): string => {
   return text.split(";")[0] ?? "";
 };
 
-/** Opens the test database, migrates it and adds the access plugin as the hub does, without a resolver of its own. */
-export const openSessionApp = async (options: SessionAppOptions = {}): Promise<SessionApp> => {
-  const publicUrl = options.publicUrl ?? HUB_URL;
-  const test = await openTestDatabase({ migrated: true });
+// The cheap hasher unless the test asks for the hub's own, which the plugin makes when it is given none
+const passwordsOf = (passwords: SessionAppOptions["passwords"] = "cheap"): { passwords?: PasswordHasher } => {
+  if (passwords === "hub") {
+    return {};
+  }
+  return { passwords: passwords === "cheap" ? cheapPasswords : passwords };
+};
+
+// Migrates the database, a no-op on PGlite, and adds the organization and its users unless the app starts empty
+const prepare = async (test: TestDatabase, isEmpty: boolean): Promise<void> => {
   await migrate(
     test.db,
     { url: test.ownerUrl ?? test.url, packages: [CORE_MIGRATIONS], log: test.logger },
     new AbortController().signal,
   );
-  if (options.isEmpty !== true) {
+  if (!isEmpty) {
     await seed(test);
   }
+};
+
+/** Opens the test database, migrates it and adds the access plugin as the hub does, without a resolver of its own. */
+export const openSessionApp = async (options: SessionAppOptions = {}): Promise<SessionApp> => {
+  const publicUrl = options.publicUrl ?? HUB_URL;
+  const test = await openSharedTestDatabase();
   const { app, log } = createTestApp({ publicUrl });
   const events = createTestEvents();
-  addAccess(app, {
-    db: test.db,
-    events,
-    features: ["debugger"],
-    entitlements: createEntitlements({ sources: [], now: Date.now }),
-    publicUrl: () => publicUrl,
-  });
-  await app.ready();
+  // A setup that fails still empties the shared database, so the next test does not fail on this one's rows
+  try {
+    await prepare(test, options.isEmpty === true);
+    addAccess(app, {
+      db: test.db,
+      events,
+      features: ["debugger"],
+      entitlements: createEntitlements({ sources: [], now: Date.now }),
+      publicUrl: () => publicUrl,
+      ...passwordsOf(options.passwords),
+    });
+    await app.ready();
+  } catch (error) {
+    await app.close();
+    await test.close();
+    throw error;
+  }
 
   const send: SessionApp["send"] = async (request) =>
     await app.inject({ ...request, headers: { origin: new URL(publicUrl).origin, ...request.headers } });

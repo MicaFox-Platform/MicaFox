@@ -44,7 +44,7 @@ export interface HubOptions {
   features: readonly Feature[];
   /** The paid features of `ee/`, gated by entitlements; none in the basic hub. */
   extension?: Extension;
-  /** The migrated `.tar.gz` a `pglite:memory` or a new `pglite:<folder>` starts from. */
+  /** The migrated `.tar.gz`, or `.tar`, a `pglite:memory` or a new `pglite:<folder>` starts from. */
   pgliteSeed?: string;
   logStream: NodeJS.WritableStream;
   /** Finds who makes a request; without it the actor comes from the session cookie. Tests give their own. */

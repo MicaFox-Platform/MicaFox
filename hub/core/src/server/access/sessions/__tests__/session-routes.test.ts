@@ -13,6 +13,7 @@ import {
 } from "../../../../../test/access/session-app.js";
 import type { SessionApp } from "../../../../../test/access/session-app.js";
 import { ORG_A } from "../../../../../test/db/test-database.js";
+import type { PasswordHasher } from "../../password/index.js";
 
 let hub: SessionApp;
 
@@ -94,7 +95,7 @@ describe("POST /api/v1/session", () => {
   });
 
   it("replaces a hash with weaker parameters by one with the current parameters on success", async () => {
-    hub = await openSessionApp();
+    hub = await openSessionApp({ passwords: "hub" });
     const salt = Buffer.alloc(16, 7);
     const key = scryptSync(OWNER_PASSWORD, salt, 32, { cost: 2 ** 14, blockSize: 8, parallelization: 1 });
     const weak = ["scrypt", "16384", "8", "1", salt.toString("base64url"), key.toString("base64url")].join("$");
@@ -110,6 +111,31 @@ describe("POST /api/v1/session", () => {
       hub.test.db.global,
     );
     expect([response.statusCode, stored.rows[0]?.hash.startsWith("scrypt$32768$8$3$")]).toEqual([200, true]);
+  });
+});
+
+describe("POST /api/v1/session with a hasher given to the plugin", () => {
+  it("checks the password with that hasher", async () => {
+    const checked: string[] = [];
+    const passwords: PasswordHasher = {
+      hash: async (password) => await Promise.resolve(`plain:${password}`),
+      check: async (password, stored) => {
+        checked.push(password);
+        return await Promise.resolve({ matches: stored === `plain:${password}`, needsRehash: false });
+      },
+    };
+    hub = await openSessionApp({ passwords });
+    await sql`update users set password_hash = ${`plain:${OWNER_PASSWORD}`} where id = ${OWNER_ID}`.execute(
+      hub.test.db.global,
+    );
+
+    const response = await hub.send({
+      method: "POST",
+      url: "/api/v1/session",
+      payload: { email: OWNER_EMAIL, password: OWNER_PASSWORD },
+    });
+
+    expect([response.statusCode, checked]).toEqual([200, [OWNER_PASSWORD]]);
   });
 });
 

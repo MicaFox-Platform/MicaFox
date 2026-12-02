@@ -1,6 +1,7 @@
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 
-interface Params {
+/** The cost of scrypt: N, r and p. */
+export interface Params {
   cost: number;
   blockSize: number;
   parallelization: number;
@@ -70,13 +71,13 @@ const parse = (stored: string): ParsedHash | undefined => {
 };
 
 /** `scrypt$N$r$p$salt$key`, so a hash says how to check it and a stronger setting can replace it later. */
-export const hashWithScrypt = async (password: string): Promise<string> => {
+export const hashWithScrypt = async (password: string, params: Params): Promise<string> => {
   const salt = randomBytes(SALT_BYTES);
-  return format(CURRENT_PARAMS, salt, await derive(password, salt, CURRENT_PARAMS));
+  return format(params, salt, await derive(password, salt, params));
 };
 
-/** A hash of no password, with the current parameters, to spend the same time on an email that has no user. */
-export const decoyHash = (): string => format(CURRENT_PARAMS, Buffer.alloc(SALT_BYTES), Buffer.alloc(KEY_BYTES));
+/** A hash of no password, with the given parameters, to spend the same time on an email that has no user. */
+export const decoyHash = (params: Params): string => format(params, Buffer.alloc(SALT_BYTES), Buffer.alloc(KEY_BYTES));
 
 /** Whether `password` made `stored`; a hash in a format this code does not know never matches. */
 export const matchesScrypt = async (password: string, stored: string): Promise<boolean> => {
@@ -93,13 +94,13 @@ export const matchesScrypt = async (password: string, stored: string): Promise<b
   }
 };
 
-/** Whether `stored` was made with weaker parameters than a new hash would get. */
-export const isWeakerThanCurrent = (stored: string): boolean => {
+/** Whether `stored` was made with weaker parameters than `current`, those of a new hash. */
+export const isWeakerThanCurrent = (stored: string, current: Params): boolean => {
   const parsed = parse(stored);
   return (
     parsed !== undefined &&
-    (parsed.cost < CURRENT_PARAMS.cost ||
-      parsed.blockSize < CURRENT_PARAMS.blockSize ||
-      parsed.parallelization < CURRENT_PARAMS.parallelization)
+    (parsed.cost < current.cost ||
+      parsed.blockSize < current.blockSize ||
+      parsed.parallelization < current.parallelization)
   );
 };
