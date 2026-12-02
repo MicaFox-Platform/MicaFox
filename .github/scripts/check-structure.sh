@@ -32,9 +32,13 @@ done < <(find packages/*/src packages/*/test hub/*/src hub/*/test ee/*/src ee/*/
 
 # In src/, tests live only in __tests__/, which holds nothing else
 while IFS= read -r file; do
-  in_tests_folder=$([[ $(basename "$(dirname "$file")") == __tests__ ]] && echo yes)
+  # Parameter expansion, not basename and dirname: this runs once per file and a fork each makes it the slowest part
+  # of a cached `pnpm lint`
+  folder=${file%/*}
+  in_tests_folder=
+  [[ ${folder##*/} == __tests__ ]] && in_tests_folder=yes
   if is_test "$file" && [[ -z $in_tests_folder ]]; then
-    fail "$file is a test outside __tests__/: move it to $(dirname "$file")/__tests__/"
+    fail "$file is a test outside __tests__/: move it to $folder/__tests__/"
   elif ! is_test "$file" && [[ -n $in_tests_folder ]]; then
     fail "$file is not a test: __tests__/ holds only *.test.ts, *.test.tsx and *.test-d.ts; move it out"
   fi
