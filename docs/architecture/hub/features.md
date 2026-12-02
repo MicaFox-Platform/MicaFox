@@ -58,7 +58,12 @@ export const debuggerFeature = defineFeature({
   `requireCan(context, action)`, the core's own helpers: the context they give holds the actor, the membership and a
   [scoped database](database.md#scoping-a-query). `access.sdk.resend(environmentId, module)` sends the module's
   `state(session)` again to the environment's instances, once a change has committed: [resending the
-  state](sdk-endpoint.md#resending-the-state). Features publish [events](server.md#events).
+  state](sdk-endpoint.md#resending-the-state).
+- `access.publish(context, { type, environmentId?, data })` publishes an [event](server.md#events) once a change
+  has committed, in the organization and as the actor of `context`; a `type` that is not `<name>.…` throws.
+  `access.memberNames(db, context, userIds)` reads the names of the organization's members through its transaction,
+  since `users` is a global table only access reads. `access.now()` is the hub's clock in milliseconds, which tests
+  control; a feature's rules of time use it, never the database's `now()`.
 - A feature's name is lowercase letters, digits and dashes, and not one the core uses (`projects`, `keys`, `core`,
   `sdk`, ...), since its routes, its `<name>.<action>` grants and its migrations package take it.
 - Jobs and retention `run` per organization: the scheduler calls them for each organization the gate lets through.

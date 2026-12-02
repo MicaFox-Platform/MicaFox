@@ -72,6 +72,15 @@ export interface RetentionPolicy {
   run: (context: RetentionContext) => Promise<number>;
 }
 
+/** An event a feature announces: the hub adds the organization and the actor from the context it is given. */
+export interface FeatureEvent {
+  /** `<feature>.<noun>.<verb>`, always of the feature that publishes it. */
+  type: string;
+  environmentId?: string;
+  /** Ids only, as hints of what to reload: never a secret or a content. */
+  data: Record<string, unknown>;
+}
+
 /**
  * What a feature's routes get for an organization. Each call is the core's own, and the gate of an extension's
  * feature sits inside it: an organization without the entitlement is 403 `entitlement-required`.
@@ -86,7 +95,31 @@ export interface FeatureAccess {
   ) => Promise<T>;
   /** 403 `forbidden` unless the actor may do `action` in the organization of `context`. */
   requireCan: (context: OrgContext, action: string) => void;
+  /**
+   * Publishes `event` in the organization of `context`, by its actor; call it once the change has committed. Throws
+   * `FeatureEventError` for a type that is not the feature's own.
+   */
+  publish: (context: OrgContext, event: FeatureEvent) => void;
+  /**
+   * The names of the users among `userIds` who are members of the organization of `context`, read through `db`, the
+   * transaction of that organization; a user who is not a member is left out.
+   */
+  memberNames: (
+    db: Transaction<HubTables>,
+    context: OrgContext,
+    userIds: readonly string[],
+  ) => Promise<ReadonlyMap<string, string>>;
+  /** The hub's clock in milliseconds, which tests control. */
+  now: () => number;
   sdk: SdkApi;
+}
+
+/** A feature published an event whose type is not `<feature>.…`. */
+export class FeatureEventError extends Error {
+  constructor(feature: string, type: string) {
+    super(`The feature ${feature} may publish only ${feature}.* events, not ${type}`);
+    this.name = "FeatureEventError";
+  }
 }
 
 /** A feature's routes: a Fastify plugin the hub registers encapsulated under the feature's path. */

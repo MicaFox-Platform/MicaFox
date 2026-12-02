@@ -16,7 +16,7 @@ import type { Database } from "../db/index.js";
 import { addEventsRoute } from "../events/index.js";
 import type { Events } from "../events/index.js";
 
-export { inOrganization, inOwningOrg, requireCan } from "./authorization/index.js";
+export { inOrganization, inOwningOrg, readMemberNames, requireCan } from "./authorization/index.js";
 export type { Actor, ActorResolver, Authorization, OrgContext } from "./authorization/index.js";
 export { createEntitlements } from "./entitlements/index.js";
 export type { EntitlementSource, Entitlements, OrgEntitlements } from "./entitlements/index.js";

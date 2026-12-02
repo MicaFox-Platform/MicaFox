@@ -1,12 +1,14 @@
 import type { FastifyRequest } from "fastify";
 
-import type { Feature, FeatureAccess, FeatureRoutes, SdkApi } from "./contract.js";
+import { FeatureEventError } from "./contract.js";
+import type { Feature, FeatureAccess, FeatureEvent, FeatureRoutes, SdkApi } from "./contract.js";
 import type { Gate } from "./gate.js";
 import type { FeatureRegistry } from "./registry.js";
-import { inOrganization, inOwningOrg, requireCan } from "../access/index.js";
-import type { Authorization } from "../access/index.js";
+import { inOrganization, inOwningOrg, readMemberNames, requireCan } from "../access/index.js";
+import type { Authorization, OrgContext } from "../access/index.js";
 import { HttpProblem } from "../app/index.js";
 import type { HubApp } from "../app/index.js";
+import type { EventBus } from "../events/index.js";
 
 /** What the routes of the features need from the hub. */
 export interface FeatureRoutesOptions {
@@ -14,6 +16,10 @@ export interface FeatureRoutesOptions {
   authorization: Authorization;
   gate: Gate;
   sdk: SdkApi;
+  /** The bus the features' events go to once their change commits. */
+  bus: EventBus;
+  /** The hub's clock in milliseconds. */
+  now: () => number;
 }
 
 // 403 `entitlement-required` when the organization lacks the feature's entitlement; core features never get here
@@ -29,6 +35,23 @@ const entitledOrgs = async (gate: Gate, request: FastifyRequest, feature: string
   const answers = await Promise.all(orgIds.map(async (orgId) => await gate.isEntitled(orgId, feature)));
   return new Set(orgIds.filter((_orgId, index) => answers[index]));
 };
+
+// A feature publishes only its own events, in the organization and as the actor of the context it acts in, so no
+// feature can speak for another or reach another organization's streams
+const createPublish =
+  (bus: EventBus, feature: string): FeatureAccess["publish"] =>
+  (context: OrgContext, event: FeatureEvent) => {
+    if (!event.type.startsWith(`${feature}.`)) {
+      throw new FeatureEventError(feature, event.type);
+    }
+    bus.publish({
+      type: event.type,
+      orgId: context.membership.orgId,
+      ...(event.environmentId === undefined ? {} : { environmentId: event.environmentId }),
+      actor: { userId: context.actor.userId },
+      data: event.data,
+    });
+  };
 
 // What a feature's routes call: the core's own helpers, with the gate inside for a feature of the extension
 const createAccess = (options: FeatureRoutesOptions, feature: string, isGated: boolean): FeatureAccess => {
@@ -55,6 +78,9 @@ const createAccess = (options: FeatureRoutesOptions, feature: string, isGated: b
       });
     },
     requireCan,
+    publish: createPublish(options.bus, feature),
+    memberNames: async (db, context, userIds) => await readMemberNames(db, context.membership.orgId, userIds),
+    now: options.now,
     sdk: options.sdk,
   };
 };

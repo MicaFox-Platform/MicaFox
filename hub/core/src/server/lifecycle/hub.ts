@@ -208,7 +208,14 @@ const accessOptionsOf = (parts: {
   addFeatureRoutes: (scope, authorization) => {
     const { registry, gate } = parts.featureParts;
     parts.instances.addRoutes(scope, authorization);
-    addFeatureRoutes(scope, { registry, authorization, gate, sdk: parts.sdk });
+    addFeatureRoutes(scope, {
+      registry,
+      authorization,
+      gate,
+      sdk: parts.sdk,
+      bus: parts.events.bus,
+      now: parts.clock.now,
+    });
   },
   publicUrl: parts.publicUrl,
   now: parts.clock.now,

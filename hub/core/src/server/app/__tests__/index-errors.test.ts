@@ -34,6 +34,9 @@ const create = (): { app: HubApp; log: LogCapture } => {
   app.get("/api/v1/taken", () => {
     throw new HttpProblem("conflict", { detail: "A project named checkout exists" });
   });
+  app.get("/api/v1/stale", () => {
+    throw new HttpProblem("conflict", { current: { id: "b1", revision: 4 } });
+  });
   app.get("/api/v1/broken", () => {
     throw new Error("connect ECONNREFUSED 10.0.0.3:5432 as role micafox_app");
   });
@@ -192,6 +195,14 @@ describe("createApp errors", () => {
       detail: "A project named checkout exists",
       requestId: response.headers["x-request-id"],
     });
+  });
+
+  it("adds the current state of a resource to a conflict as the member current", async () => {
+    const { app } = create();
+
+    const response = await app.inject({ url: "/api/v1/stale" });
+
+    expect(response.json()).toMatchObject({ status: 409, current: { id: "b1", revision: 4 } });
   });
 
   it("never logs a client's error at error level", async () => {

@@ -34,7 +34,9 @@
   "dependencies": {
     "@micafox/hub-core": "workspace:*",
     "@micafox/protocol": "workspace:*",
-    "@micafox/ui": "workspace:*"
+    "@micafox/ui": "workspace:*",
+    "kysely": "^0.29.9",
+    "typebox": "^1.4.7"
   },
   "devDependencies": {
     "@micafox/configs": "workspace:*"

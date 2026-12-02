@@ -5,6 +5,7 @@ export type {
   ExtensionFeature,
   Feature,
   FeatureAccess,
+  FeatureEvent,
   FeatureJob,
   FeatureRoutes,
   JobContext,

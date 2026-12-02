@@ -73,7 +73,7 @@ Every table has `org_id` under [row-level security](database.md#scoping-a-query)
 
 | Limit                               | Value                                   | Beyond it                                                   |
 | ----------------------------------- | --------------------------------------- | ----------------------------------------------------------- |
-| Active breakpoints per environment  | 100, the most an SDK takes in one list  | creating or enabling one is 409 `conflict`                  |
+| Active breakpoints per environment  | 100, the most an SDK takes in one list  | any change that makes one active is 409 `conflict`          |
 | Hit limit                           | 1 to 1000, default 100                  | the breakpoint is `done`; later snapshots are dropped       |
 | Expiry                              | 1 minute to 24 h from now, default 1 h  | 400 `validation`                                            |
 | Snapshots taken in, per environment | `MICAFOX_DEBUGGER_SNAPSHOTS_PER_SECOND` | dropped and counted, shown as dropped on the breakpoint     |
@@ -168,8 +168,9 @@ micafox.run({ service: "checkout" }); // MICAFOX_HUB_URL and MICAFOX_TOKEN come 
 hub/debugger/src/
 ├── server/
 │   ├── index.ts            debuggerFeature: routes, jobs, retention and the protocol module
-│   ├── routes/             /api/v1/debugger: breakpoints, statuses, snapshots
-│   ├── breakpoints/        targeting, wire ids and generations, limits, the per-environment cache
+│   ├── routes/             /api/v1/debugger: breakpoints, statuses, snapshots, a file per resource
+│   ├── breakpoints/        the file path, state and change rules, the table, its queries and cursor, the answer;
+│   │                       later targeting, wire ids and the per-environment cache in sub-components
 │   ├── intake/             statuses and snapshots from the SDK: checks, hit and environment counters, coalescing
 │   └── jobs/               expiry events, the environment cap, flushing counters, retention
 ├── web/
@@ -187,7 +188,9 @@ hub/debugger/src/
 ### Setting a breakpoint
 
 1. A member sends `POST /api/v1/debugger/environments/{environmentId}/breakpoints`; the route checks the limits and
-   inserts the breakpoint with generation 1 in `db.forOrg`.
+   inserts the breakpoint with generation 1 in `db.forOrg`. It counts the active breakpoints under a transaction
+   advisory lock of the environment, which every change that can make one active takes first, so two changes at once
+   never both pass the cap. The rules of time use the hub's clock, `access.now()`.
 2. After the commit it publishes `debugger.breakpoint.changed`, updates the environment's cache and calls
    `sdk.resend(environmentId, "debugger")` ([resending the state](sdk-endpoint.md#resending-the-state)).
 3. For each session, `state(session)` takes the environment's active breakpoints from the cache, keeps those whose
@@ -237,7 +240,9 @@ hub/debugger/src/
    an extension that arrived late, the hub bumps the generation and resends, at most once per breakpoint every 30 s.
    Statuses for older generations are ignored.
 6. Lowering `hitLimit` to `hits` or below makes the breakpoint `done`; raising it above `hits` makes it active
-   again under the same generation, since a `done` breakpoint was removed, not expired.
+   again under the same generation, since a `done` breakpoint was removed, not expired. Any change that makes a
+   breakpoint active again is held to the cap of 100 active ones. One change grows `generation` once at most; a
+   change of the target grows only `revision`, and a body whose fields hold the current values changes nothing.
 7. Every change publishes `debugger.breakpoint.changed` and resends the state; two people editing at once both see
    the result through live updates.
 
