@@ -17,20 +17,32 @@
     "bench": "node --import tsx tools/testkit/bench/main.ts",
     "test:watch": "vitest --coverage",
     "test:coverage": "vitest run --coverage",
-    "lint": "eslint . && bash .github/scripts/check-structure.sh && bash .github/scripts/check-actions.sh && bash .github/scripts/check-licences.sh",
+    "lint": "eslint . --cache --cache-location node_modules/.cache/eslint/ --cache-strategy content && bash .github/scripts/check-structure.sh && bash .github/scripts/check-actions.sh && bash .github/scripts/check-licences.sh",
     "lint:fix": "eslint . --fix",
     "format": "prettier . --check",
     "format:fix": "prettier . --write",
-    "verify": "pnpm verify:begin && pnpm lint && pnpm format && pnpm test:open-core && pnpm build && pnpm typecheck && pnpm test:pack && pnpm test:build && pnpm test:coverage && pnpm verify:mark",
-    "verify:begin": "bash .github/scripts/verify-cache.sh begin",
-    "verify:mark": "bash .github/scripts/verify-cache.sh mark",
-    "verify:brief": "bash .claude/scripts/verify-brief.sh",
+    "verify": "bash .github/scripts/verify.sh",
+    "verify:brief": "bash .github/scripts/verify.sh --brief",
     "verify:fix": "pnpm lint:fix && pnpm format:fix",
     "version-packages": "changeset version && bash .github/scripts/sync-sdk-version.sh && pnpm format:fix",
     "docker:up": "docker compose -f sandbox/compose.yaml up --build",
     "docker:down": "docker compose -f sandbox/compose.yaml down",
     "prepare": "git config core.hooksPath .githooks || true"
   },
+  "verifyLanes": [
+    [
+      "lint",
+      "format"
+    ],
+    [
+      "test:open-core",
+      "build",
+      "typecheck",
+      "test:pack",
+      "test:build",
+      "test:coverage"
+    ]
+  ],
   "keywords": [],
   "author": "Artem Horovyi",
   "license": "MIT",

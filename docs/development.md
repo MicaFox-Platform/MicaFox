@@ -73,7 +73,8 @@ pnpm dev          → every package and the demo app in watch mode (tsx --watch)
 pnpm build        → build every package to dist/ (ES modules in dist/esm, CommonJS in dist/cjs), dependencies first
 pnpm typecheck    → typecheck every package, then the root files and tests
 pnpm test         → one Vitest run over all packages; pnpm test <paths> runs only those test files
-pnpm lint         → one ESLint run over the repo
+pnpm lint         → one ESLint run over the repo, then the folder, action and licence checks; ESLint keeps a cache in
+                    node_modules/.cache/eslint/, so a second run lints only the files that changed
 pnpm format       → one Prettier check over the repo
 pnpm test:open-core → build the basic hub (EE=false) and fail on any module of ee/ in its bundle
 pnpm test:build   → tests of the built output: packages loaded with import and require(), sandbox/formats
@@ -81,9 +82,10 @@ pnpm test:build   → tests of the built output: packages loaded with import and
 pnpm test:pack    → pack each package under packages/ as npm would receive it and check the tarball: no src/ or
                     tests, README.md and LICENSE, exports and workspace ranges, publint and Are the Types Wrong;
                     run pnpm build first
-pnpm verify       → lint → format → test:open-core → build → typecheck → test:pack → test:build → test:coverage
-                    (≥ 80%), stops at the first failure; a green run is recorded for its tree, see On your machine
-pnpm verify:brief → the same steps, one line per green step and the start of a failure (for AI agents)
+pnpm verify       → two lanes at the same time: lint → format, and test:open-core → build → typecheck → test:pack →
+                    test:build → test:coverage (≥ 80%); the first failure stops both; a green run is recorded for its
+                    tree, see On your machine
+pnpm verify:brief → the same steps, one line per green step and the start and end of a failure (for AI agents)
 pnpm verify:fix   → auto-fix lint and formatting
 pnpm docker:up    → optional, needs Docker: build an image per example app and start them with the fake hub
 pnpm docker:down  → stop and remove them
@@ -249,11 +251,19 @@ git commit ──▶ commit-msg ──▶ git push ──▶ pre-push ──▶ 
 
 `pnpm install` points git at `.githooks/`:
 
-| Hook         | Runs on      | Checks                                                                               |
-| ------------ | ------------ | ------------------------------------------------------------------------------------ |
-| `commit-msg` | `git commit` | the subject follows [Naming](#naming), before the commit exists                      |
-| `pre-push`   | `git push`   | subjects, [signatures](#signing-commits) of new commits, then `pnpm verify` (~1 min) |
+| Hook         | Runs on      | Checks                                                                      |
+| ------------ | ------------ | --------------------------------------------------------------------------- |
+| `commit-msg` | `git commit` | the subject follows [Naming](#naming), before the commit exists             |
+| `pre-push`   | `git push`   | subjects, [signatures](#signing-commits) of new commits, then `pnpm verify` |
 
+- `pnpm verify` runs the lanes listed in the `verifyLanes` field of `package.json`, each a list of script names
+  (`.github/scripts/verify.sh`, which `verify:brief` shares). The scripts of a lane run one after another; the lanes
+  run at the same time, and the first failure stops them all. Lint and format do not need `dist/`, so they run beside
+  the chain that writes it; `typecheck` stays in the chain, since it builds the same `dist/` as `build`. Output is
+  shown per step in step order once the run ends: all of it, or with `verify:brief` one line per green step and the
+  first 40 and last 3 lines of a failing one.
+- ESLint's cache is keyed by file content and does not see a type change in another file, so a local run can miss an
+  error that CI, which starts without the cache, reports. `rm -r node_modules/.cache/eslint` forces a full lint.
 - A green `pnpm verify` records its tree in `node_modules/.cache/micafox/` (`.github/scripts/verify-cache.sh`), and
   `pre-push` skips the run when the tree is the same: the Node version, HEAD, every change against it and the
   untracked files. Any edit, commit or other Node version means a full run.

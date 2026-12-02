@@ -28,7 +28,10 @@ they are.
   checks of `.github/scripts/check-changesets.sh`, in a throwaway git repository; `packs.test.ts`: the tarball checks
   of `.github/scripts/check-packs.sh` (`pnpm test:pack`), in a throwaway workspace; `licences.test.ts`: the licence
   checks of `.github/scripts/check-licences.sh`, against a stubbed `pnpm`; `structure.test.ts`: the folder checks of
-  `.github/scripts/check-structure.sh`, in a throwaway git repository; `release-github.test.ts`: the tags
+  `.github/scripts/check-structure.sh`, in a throwaway git repository; `actions.test.ts`: the pinned actions check of
+  `.github/scripts/check-actions.sh`; `verify-cache.test.ts`: the record of the last green run kept by
+  `.github/scripts/verify-cache.sh`; `verify.test.ts`: the lanes and reports of `.github/scripts/verify.sh`
+  (`pnpm verify`) and the ESLint cache of `pnpm lint`, in throwaway git repositories; `release-github.test.ts`: the tags
   and GitHub Releases of `.github/scripts/release-github.sh`, in a throwaway repository with stubbed `npm` and `gh`;
   `signatures.test.ts`: the commit signature checks of `.github/scripts/check-signatures.sh`, against a stubbed `gh`
   and in a throwaway repository with SSH-signed commits.
