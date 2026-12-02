@@ -34,6 +34,8 @@ export interface FieldError {
 export interface ProblemDetails {
   detail?: string;
   errors?: readonly FieldError[];
+  /** On a `conflict` over a stale revision: the resource as it is now, so the client can show what changed. */
+  current?: unknown;
 }
 
 /** An RFC 9457 problem document as the hub sends it. */

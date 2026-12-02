@@ -35,16 +35,18 @@ organization may use it. Connected instances, which breakpoints target, are a co
 
 A breakpoint on a line of the repository, set in every instance of its environment that it targets.
 
-- `file` — the path in the repository with `/`, at most 1024 characters; `./` and a leading `/` are removed.
+- `file` — the path in the repository with `/`, at most 1024 characters once every leading `./` and `/` is removed.
 - `line` — 1-based; a line without code moves to the next one with code, in the app.
 - `service`, `labels` — the target: `null` and `{}` target every instance; otherwise an instance must have this
   `service` and every one of these labels with the same value. At most 32 labels.
-- `limits` — [`CaptureLimits`](../protocol.md#capturelimits) of its snapshots; `{}` uses the SDK's defaults.
+- `limits` — [`CaptureLimits`](../protocol.md#capturelimits) of its snapshots, each at most the SDK's cap; `{}` uses
+  the SDK's defaults. A change replaces the whole object.
 - `hitLimit` — 1 to 1000, default 100; `hits` counts the snapshots the hub accepted, and never goes down.
 - `dropped` — snapshots the hub dropped for this breakpoint: over the hit limit, the environment's rate, or the
   size and depth limits.
 - `state` — `active`, `disabled`, `expired` or `done` (hit limit reached), derived from the other fields.
 - `revision` — grows on every change a person makes; send it back to detect a concurrent change.
+- `createdBy` — the member who set it; `name` is missing once they left the organization.
 - `instances` — online instances that run the debugger and match the target, by their last status;
   `noAnswer` counts those with no status 10 s after the hub sent them the breakpoint.
 
@@ -60,7 +62,10 @@ A breakpoint on a line of the repository, set in every instance of its environme
 - `PATCH /api/v1/debugger/breakpoints/{breakpointId}` — any of
   `{ revision?, enabled?, expiresInMs?, hitLimit?, limits?, file?, line?, service?, labels? }`. `expiresInMs`
   sets a new expiry from now. With `revision`, a stale one answers 409 `conflict` with the current breakpoint in
-  `current`; without it the change applies as is. Enabling or raising `hitLimit` past the 100 active ones is 409.
+  `current`; without it the change applies as is. A body with no field but `revision` is 400 `validation`; one whose
+  fields hold the current values answers the breakpoint unchanged, `revision` included. A change that makes the
+  breakpoint active again, by enabling it, extending an expired one or raising `hitLimit` above `hits`, is 409
+  `conflict` when the environment already has 100 active ones.
 - `DELETE /api/v1/debugger/breakpoints/{breakpointId}` — removes it from every app; answers 204. Its snapshots stay
   until retention.
 

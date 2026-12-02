@@ -33,7 +33,8 @@ Conventions:
   A `validation` problem lists the field that failed in `errors`: `path` is a JSON Pointer into the part of the
   request that `in` names, `body`, `query`, `params` or `headers`. Malformed JSON, an unsupported `Content-Type` or a
   malformed URL is a `validation` problem too; an unknown path or method is `not-found`. An `internal` problem never
-  says what failed: quote its `requestId` to the hub's operator, who finds the error in the log.
+  says what failed: quote its `requestId` to the hub's operator, who finds the error in the log. A `conflict` over
+  a stale revision carries the resource as it is now in `current`.
 
 - Lists take `?limit=` (1 to 200, default 50) and `?cursor=`, and answer `{ "items": [...], "nextCursor": "…" }`;
   `nextCursor` is missing on the last page.

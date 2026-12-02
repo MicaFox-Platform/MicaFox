@@ -153,7 +153,7 @@ Paths, errors and pagination: [HTTP API](../../api/hub/http.md). Why:
    [SDK endpoint](sdk-endpoint.md#resending-the-state) alone. Today the core publishes `project.created`,
    `project.updated`, `environment.created`, `environment.updated`, `key.created`, `key.revoked`,
    `instance.connected` and `instance.disconnected`; a project's first `production` environment comes with
-   `project.created`.
+   `project.created`. The debugger publishes `debugger.breakpoint.changed`.
 2. In S2 the bus is in-process. Subscribers are the events streams, which pass on what belongs to their session's
    organizations, except `sdk.*`, and the [SDK endpoint](sdk-endpoint.md#resending-the-state). A subscriber that
    throws is logged and never fails the publisher. With several replicas the same interface carries events through

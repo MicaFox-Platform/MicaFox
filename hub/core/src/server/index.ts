@@ -10,6 +10,7 @@ export type {
   ExtensionFeature,
   Feature,
   FeatureAccess,
+  FeatureEvent,
   FeatureJob,
   FeatureRegistry,
   FeatureRoutes,
@@ -21,4 +22,7 @@ export type {
   SdkSession,
 } from "./feature/index.js";
 export type { EntitlementSource, OrgContext } from "./access/index.js";
+export { HttpProblem } from "./app/index.js";
 export type { HubApp } from "./app/index.js";
+export { addOrgPolicy } from "./db/index.js";
+export type { Migration } from "./db/index.js";

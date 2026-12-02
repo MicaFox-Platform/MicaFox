@@ -132,7 +132,7 @@ export const openTenancyApp = async (
     entitlements,
     addFeatureRoutes: (scope, authorization) => {
       instances.addRoutes(scope, authorization);
-      addFeatureRoutes(scope, { registry, authorization, gate, sdk });
+      addFeatureRoutes(scope, { registry, authorization, gate, sdk, bus: events.bus, now: Date.now });
     },
     publicUrl: () => options.publicUrl ?? "https://hub.example.com",
   });
