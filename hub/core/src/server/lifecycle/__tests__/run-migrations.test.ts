@@ -9,6 +9,7 @@ import { systemTimers } from "../../../../test/db/test-database.js";
 import { emptyFeature, paidFeature } from "../../../../test/feature/fixtures.js";
 import { envOf, TEST_MODE_LINES } from "../../../../test/server/env.js";
 import { captureLog } from "../../../../test/server/log-capture.js";
+import { waitForEvent } from "../../../../test/server/wait-for-event.js";
 import { addOrgPolicy, createDatabase } from "../../db/index.js";
 import type { Migration } from "../../db/index.js";
 import { defineExtension } from "../../feature/index.js";
@@ -186,7 +187,7 @@ describe("runMigrations", () => {
       vi.useFakeTimers();
       const { proc, exits, log, signal } = createProcess(UNREACHABLE_LINES);
       const running = runMigrations({ features: [] }, proc);
-      await vi.waitFor(() => {
+      await waitForEvent(() => {
         expect(log.text()).toContain("db.unreachable");
       });
 
@@ -204,7 +205,7 @@ describe("runMigrations", () => {
     vi.useFakeTimers();
     const { proc, exits, log, signal } = createProcess(UNREACHABLE_LINES);
     const running = runMigrations({ features: [] }, proc);
-    await vi.waitFor(() => {
+    await waitForEvent(() => {
       expect(log.text()).toContain("db.unreachable");
     });
 
@@ -219,7 +220,7 @@ describe("runMigrations", () => {
     vi.useFakeTimers();
     const { proc, exits, log, signal } = createProcess(UNREACHABLE_LINES);
     const running = runMigrations({ features: [] }, proc);
-    await vi.waitFor(() => {
+    await waitForEvent(() => {
       expect(log.text()).toContain("db.unreachable");
     });
 

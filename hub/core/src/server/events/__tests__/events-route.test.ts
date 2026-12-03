@@ -1,12 +1,13 @@
 import http from "node:http";
 import type { IncomingMessage } from "node:http";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { openSessionApp } from "../../../../test/access/session-app.js";
 import type { SessionApp } from "../../../../test/access/session-app.js";
 import { ACTORS, openTenancyApp } from "../../../../test/access/tenancy-app.js";
 import type { ActorName, TenancyApp } from "../../../../test/access/tenancy-app.js";
 import { ORG_A, ORG_B } from "../../../../test/db/test-database.js";
+import { waitForEvent } from "../../../../test/server/wait-for-event.js";
 import type { HubEvent } from "../event.js";
 
 // What a test reads of an open stream: the text so far, and whether the server ended it
@@ -193,7 +194,7 @@ describe("GET /api/internal/events", () => {
 
     stream.close();
 
-    await vi.waitFor(() => {
+    await waitForEvent(() => {
       expect(app.log.lines()).toContainEqual(expect.objectContaining({ route: "/api/internal/events" }));
     });
   });

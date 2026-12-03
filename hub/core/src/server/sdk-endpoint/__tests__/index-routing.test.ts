@@ -1,11 +1,12 @@
 import { CLOSE_CODES } from "@micafox/protocol";
 import type { Message } from "@micafox/protocol";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { openEndpointApp, tokenOf } from "../../../../test/sdk-endpoint/endpoint-app.js";
 import type { EndpointApp } from "../../../../test/sdk-endpoint/endpoint-app.js";
 import { recordingModule } from "../../../../test/sdk-endpoint/recording-module.js";
 import { helloOf, openSdk } from "../../../../test/sdk-endpoint/sdk-client.js";
+import { waitForEvent } from "../../../../test/server/wait-for-event.js";
 
 const TOKEN = tokenOf("a");
 const apps: EndpointApp[] = [];
@@ -102,7 +103,7 @@ describe("routing the frames of an SDK connection", () => {
 
     client.send({ version: 1, type: "batch", messages });
     // The rest of the batch is dropped after the tenth message, with no signal but the count
-    await vi.waitFor(() => {
+    await waitForEvent(() => {
       expect(app.endpoint.counts()).toEqual([{ name: "rate-limited", count: 2 }]);
     });
     app.manual.advance(1000);

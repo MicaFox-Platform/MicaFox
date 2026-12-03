@@ -1,8 +1,9 @@
 import { sql } from "kysely";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { addNote, createNotes, notesOf, openTestDatabase, ORG_A, ORG_B } from "../../../../../test/db/test-database.js";
 import type { TestDatabase } from "../../../../../test/db/test-database.js";
+import { waitForEvent } from "../../../../../test/server/wait-for-event.js";
 import { addOrgPolicy } from "../../index.js";
 
 const opened: TestDatabase[] = [];
@@ -72,13 +73,13 @@ describe("the writer on a database", () => {
   it("updates the row of the same key when an upsert conflicts with one that was already written", async () => {
     const { db } = await openWithNotes();
     db.writer.upsert("notes", ORG_A, { id: 1, body: "old" }, ["id"]);
-    await vi.waitFor(() => {
+    await waitForEvent(() => {
       expect(db.writer.stats().writtenRows).toBe(1);
     });
 
     db.writer.upsert("notes", ORG_A, { id: 1, body: "new" }, ["id"]);
 
-    await vi.waitFor(() => {
+    await waitForEvent(() => {
       expect(db.writer.stats().writtenRows).toBe(2);
     });
     expect(await notesOf(db, ORG_A)).toEqual(["new"]);

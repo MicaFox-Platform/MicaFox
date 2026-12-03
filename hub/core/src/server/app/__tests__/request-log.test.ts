@@ -1,8 +1,9 @@
 import net from "node:net";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { createTestApp } from "../../../../test/server/app.js";
 import type { LogCapture } from "../../../../test/server/log-capture.js";
+import { waitForEvent } from "../../../../test/server/wait-for-event.js";
 import type { HubApp } from "../index.js";
 
 const apps: HubApp[] = [];
@@ -88,7 +89,7 @@ describe("request log", () => {
     socket.write("Content-Length: 100\r\n\r\n{");
     socket.destroy();
 
-    await vi.waitFor(() => {
+    await waitForEvent(() => {
       expect(requestLines(log)).toEqual([
         expect.objectContaining({ msg: "request.aborted", method: "POST", route: "/api/v1/projects" }),
       ]);

@@ -16,6 +16,7 @@ import { envOf, TEST_MODE_LINES } from "../../../../test/server/env.js";
 import { get } from "../../../../test/server/http.js";
 import { captureLog } from "../../../../test/server/log-capture.js";
 import type { LogCapture } from "../../../../test/server/log-capture.js";
+import { waitForEvent } from "../../../../test/server/wait-for-event.js";
 import { createHub, runHub } from "../index.js";
 import type { Hub } from "../index.js";
 
@@ -130,7 +131,7 @@ describe("the hub's database", () => {
     const running = await hub.start();
     const unreachable = (): unknown[] =>
       log.lines().filter((line) => line.msg === "The database is unreachable; retrying");
-    await vi.waitFor(() => {
+    await waitForEvent(() => {
       expect(unreachable()).toHaveLength(1);
     });
 

@@ -1,9 +1,10 @@
 import { sql } from "kysely";
 import type { Kysely } from "kysely";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { isOnPostgres, openTestDatabase, ORG_A } from "../../../../test/db/test-database.js";
 import type { TestDatabase } from "../../../../test/db/test-database.js";
+import { waitForEvent } from "../../../../test/server/wait-for-event.js";
 import { addOrgPolicy, migrate, UnknownMigrationError, UnprotectedTablesError } from "../index.js";
 import type { Migration, MigrationPackage } from "../index.js";
 
@@ -49,7 +50,7 @@ const tablesNamed = async (db: Kysely<unknown>, pattern: string): Promise<string
 
 // The second hub finds the lock taken and says it waits for the first
 const waitUntilTheSecondWaits = async (test: TestDatabase): Promise<void> => {
-  await vi.waitFor(() => {
+  await waitForEvent(() => {
     expect(test.log.text()).toContain("Another hub is migrating the database; waiting for it");
   });
 };
