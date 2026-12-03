@@ -42,8 +42,17 @@ export default [
       "import-x": importX,
     },
     settings: {
-      // NodeNext imports use `.js` specifiers that point at `.ts` and `.tsx` sources
-      "import-x/resolver-next": [createNodeResolver({ extensionAlias: { ".js": [".ts", ".tsx", ".js"] } })],
+      // import-x reads only JavaScript by default, so import-x/no-cycle would never follow an import into a source
+      "import-x/extensions": [".ts", ".tsx", ".js", ".mjs", ".cjs"],
+      "import-x/resolver-next": [
+        createNodeResolver({
+          // A workspace package resolves to its sources, as tsc's customConditions do, never to its dist/: a build
+          // that rewrites dist/ while ESLint runs would fail the lint; a package without the condition falls through
+          conditionNames: ["@micafox/source", "import", "require", "default"],
+          // NodeNext imports use `.js` specifiers that point at `.ts` and `.tsx` sources
+          extensionAlias: { ".js": [".ts", ".tsx", ".js"] },
+        }),
+      ],
     },
     rules: {
       "import-x/no-cycle": "error",

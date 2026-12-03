@@ -259,9 +259,10 @@ git commit ──▶ commit-msg ──▶ git push ──▶ pre-push ──▶ 
 - `pnpm verify` runs the lanes listed in the `verifyLanes` field of `package.json`, each a list of script names
   (`.github/scripts/verify.sh`, which `verify:brief` shares). The scripts of a lane run one after another; the lanes
   run at the same time, and the first failure stops them all. Lint and format do not need `dist/`, so they run beside
-  the chain that writes it; `typecheck` stays in the chain, since it builds the same `dist/` as `build`. Output is
-  shown per step in step order once the run ends: all of it, or with `verify:brief` one line per green step and the
-  first 40 and last 3 lines of a failing one.
+  the chain that writes it; `typecheck` stays in the chain, since it builds the same `dist/` as `build`. Each step is
+  shown as it starts (`▶ build`) and, as soon as it ends, with its time and all of its output, whole, so the lanes do
+  not interleave; `verify:brief` shows no start, one line per green step and the first 40 and last 3 lines of a
+  failing one.
 - ESLint's cache is keyed by file content and does not see a type change in another file, so a local run can miss an
   error that CI, which starts without the cache, reports. `rm -r node_modules/.cache/eslint` forces a full lint.
 - A green `pnpm verify` records its tree in `node_modules/.cache/micafox/` (`.github/scripts/verify-cache.sh`), and

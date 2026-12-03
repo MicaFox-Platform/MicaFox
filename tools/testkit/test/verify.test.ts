@@ -59,6 +59,16 @@ const isRunning = (pid: number): boolean => {
   }
 };
 
+// The full report shows each step's time, which depends on the machine
+const withoutTimes = (stdout: string): string[] =>
+  stdout
+    .replaceAll(/ \(\d+ s\)$/gm, " (N s)")
+    .trim()
+    .split("\n");
+
+// The report without the lines that show a step started, which a poll of the other lane may print at any time
+const endsOnly = (stdout: string): string[] => withoutTimes(stdout).filter((line) => !line.startsWith("▶ "));
+
 // A command printing `count` numbered lines, then failing
 const failWithLines = (count: number): string => `seq 1 ${String(count)} && exit 1`;
 
@@ -83,9 +93,14 @@ describe("verify.sh --brief", { timeout: E2E_TEST_TIMEOUT_MS }, () => {
 
     const result = verify("--brief");
 
-    expect({ status: result.status, report: result.stdout.split("\n").slice(0, 3), green: isTreeGreen() }).toEqual({
+    // Each step is reported when it ends, so the lanes' order depends on which ends first
+    expect({
+      status: result.status,
+      report: result.stdout.split("\n").slice(0, 3).toSorted(),
+      green: isTreeGreen(),
+    }).toEqual({
       status: 0,
-      report: ["✓ one", "✓ two", "✓ three"],
+      report: ["✓ one", "✓ three", "✓ two"],
       green: true,
     });
   });
@@ -117,14 +132,38 @@ describe("verify.sh --brief", { timeout: E2E_TEST_TIMEOUT_MS }, () => {
 });
 
 describe("verify.sh", { timeout: E2E_TEST_TIMEOUT_MS }, () => {
-  it("prints all the output of every step", () => {
+  it("prints the start, the time and all the output of every step", () => {
     createProject([["good", "bad"]], { good: "echo fine", bad: failWithLines(100) });
 
-    const report = verify().stdout.trim().split("\n");
+    const report = withoutTimes(verify().stdout);
 
-    expect({ length: report.length, start: report.slice(0, 4) }).toEqual({
-      length: 103,
-      start: ["✓ good", "fine", "✗ bad", "1"],
+    expect({ length: report.length, start: report.slice(0, 6) }).toEqual({
+      length: 105,
+      start: ["▶ good", "✓ good (N s)", "fine", "▶ bad", "✗ bad (N s)", "1"],
+    });
+  });
+
+  it("prints a step's report as soon as it ends, while the next step still runs", async () => {
+    createProject([["first", "second"]], { first: "echo 1", second: waitFor("go") });
+    const run = spawn("bash", [SCRIPT], { cwd: repo, env: GIT_ENV, stdio: ["ignore", "pipe", "ignore"] });
+    let stdout = "";
+    run.stdout.on("data", (chunk: Buffer) => {
+      stdout += chunk.toString();
+    });
+    const exited = new Promise<number | null>((resolve) => run.on("exit", resolve));
+    const early = await vi.waitFor(
+      () => {
+        expect(stdout).toContain("▶ second");
+        return withoutTimes(stdout);
+      },
+      { timeout: 5000 },
+    );
+
+    writeFileSync(path.join(repo, "go"), "");
+
+    expect({ early, status: await exited }).toEqual({
+      early: ["▶ first", "✓ first (N s)", "1", "▶ second"],
+      status: 0,
     });
   });
 
@@ -145,9 +184,9 @@ describe("verify.sh", { timeout: E2E_TEST_TIMEOUT_MS }, () => {
 
     const result = verify();
 
-    expect({ status: result.status, report: result.stdout.split("\n").slice(0, 4), green: isTreeGreen() }).toEqual({
+    expect({ status: result.status, report: endsOnly(result.stdout).slice(0, 4), green: isTreeGreen() }).toEqual({
       status: 1,
-      report: ["✓ good", "fine", "✗ bad", "broken"],
+      report: ["✓ good (N s)", "fine", "✗ bad (N s)", "broken"],
       green: false,
     });
   });
@@ -157,9 +196,9 @@ describe("verify.sh", { timeout: E2E_TEST_TIMEOUT_MS }, () => {
 
     const result = verify();
 
-    expect({ status: result.status, report: result.stdout.split("\n").slice(0, 2) }).toEqual({
+    expect({ status: result.status, report: endsOnly(result.stdout).slice(0, 2) }).toEqual({
       status: 1,
-      report: ["✗ bad", "– slow (stopped)"],
+      report: ["✗ bad (N s)", "– slow (stopped)"],
     });
   });
 

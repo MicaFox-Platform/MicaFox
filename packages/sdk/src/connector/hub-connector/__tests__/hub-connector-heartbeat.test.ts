@@ -56,11 +56,15 @@ describe("HubConnector heartbeat", () => {
   };
 
   it("sends a ping every 15 s while connected", async () => {
+    const pongs = recordAnswers("pong");
     const start = Date.now();
     const hub = await hubs.start();
     const { connection } = await connectFully(hubs, hub, { reconnect: RECONNECT });
 
     const first = await advanceToPing(connection, 15_000);
+    // The pong travels over a real socket, so the next 15 s of fake time would otherwise pass the 10 s silence
+    // timeout before it arrives, and the connector would drop the socket instead of pinging again
+    await pongs[0];
     const second = await advanceToPing(connection, 15_000);
 
     expect([first - start, second - start]).toEqual([15_000, 30_000]);
