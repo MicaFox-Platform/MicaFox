@@ -1,21 +1,12 @@
 import { sql } from "kysely";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { addBreakpoints } from "../../../../test/server/breakpoint-rows.js";
-import { startDebuggerHub } from "../../../../test/server/debugger-hub.js";
+import { openSharedDebuggerHub } from "../../../../test/server/debugger-hub.js";
 import type { DebuggerHub } from "../../../../test/server/debugger-hub.js";
 
-let started: DebuggerHub | undefined;
-
-afterEach(async () => {
-  await started?.stop();
-  started = undefined;
-});
-
-const start = async (): Promise<DebuggerHub> => {
-  started = await startDebuggerHub();
-  return started;
-};
+// One hub for the file, reset before each test
+const start = async (): Promise<DebuggerHub> => await openSharedDebuggerHub();
 
 const breakpointsOf = (environmentId: string): string => `/environments/${environmentId}/breakpoints`;
 
@@ -75,16 +66,16 @@ describe("POST /api/v1/debugger/environments/{environmentId}/breakpoints", () =>
     expect(Date.parse(String(body.expiresAt)) - before).toBeLessThan(3_610_000);
   });
 
-  it.each([
-    ["./src/a.ts", "src/a.ts"],
-    ["/src/a.ts", "src/a.ts"],
-    ["././/src/a.ts", "src/a.ts"],
-  ])("keeps %s as %s", async (file, kept) => {
+  // normalizeFile has the cases (breakpoints/__tests__/file-path.test.ts): here only that the route stores its result
+  it("stores the file as normalizeFile keeps it", async () => {
     const debuggerHub = await start();
 
-    const { body } = await debuggerHub.post("owner", breakpointsOf(debuggerHub.environmentId), { file, line: 1 });
+    const { body } = await debuggerHub.post("owner", breakpointsOf(debuggerHub.environmentId), {
+      file: "././/src/a.ts",
+      line: 1,
+    });
 
-    expect(body.file).toBe(kept);
+    expect(body.file).toBe("src/a.ts");
   });
 
   it.each([

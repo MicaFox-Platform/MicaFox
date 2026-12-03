@@ -1,21 +1,12 @@
 import { sql } from "kysely";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { addBreakpoints } from "../../../../test/server/breakpoint-rows.js";
-import { startDebuggerHub } from "../../../../test/server/debugger-hub.js";
+import { openSharedDebuggerHub } from "../../../../test/server/debugger-hub.js";
 import type { DebuggerHub, Reply } from "../../../../test/server/debugger-hub.js";
 
-let started: DebuggerHub | undefined;
-
-afterEach(async () => {
-  await started?.stop();
-  started = undefined;
-});
-
-const start = async (): Promise<DebuggerHub> => {
-  started = await startDebuggerHub();
-  return started;
-};
+// One hub for the file, reset before each test
+const start = async (): Promise<DebuggerHub> => await openSharedDebuggerHub();
 
 const create = async (debuggerHub: DebuggerHub, body: Record<string, unknown> = {}): Promise<string> => {
   const reply = await debuggerHub.post("owner", `/environments/${debuggerHub.environmentId}/breakpoints`, {
@@ -73,36 +64,17 @@ describe("PATCH /api/v1/debugger/breakpoints/{breakpointId}", () => {
     ]);
   });
 
-  it.each([
-    ["file", { file: "./src/b.ts" }],
-    ["line", { line: 7 }],
-    ["limits", { limits: { maxItems: 50 } }],
-  ])("places the breakpoint anew on a change of %s", async (_field, body) => {
+  // planChange decides the generation (breakpoints/__tests__/change.test.ts): here only that the route writes it
+  it("writes the new generation when a change places the breakpoint anew", async () => {
     const debuggerHub = await start();
     const id = await create(debuggerHub);
 
-    await change(debuggerHub, id, body);
+    await change(debuggerHub, id, { line: 2 });
 
     expect(await generationsOf(debuggerHub, id)).toEqual({ generation: 2, placedGeneration: 2 });
   });
 
-  it.each([
-    ["the target", { service: "cart", labels: { region: "eu" } }],
-    ["the hit limit", { hitLimit: 10 }],
-    ["the expiry of a breakpoint whose time has not run out", { expiresInMs: 7_200_000 }],
-    ["the enabled switch", { enabled: false }],
-  ])("keeps the generation on a change of %s", async (_change, body) => {
-    const debuggerHub = await start();
-    const id = await create(debuggerHub);
-
-    const reply = await change(debuggerHub, id, body);
-
-    expect([reply.body.revision, await generationsOf(debuggerHub, id)]).toEqual([
-      2,
-      { generation: 1, placedGeneration: 1 },
-    ]);
-  });
-
+  // The route plans with the hub's clock, not the machine's
   it("gives an expired breakpoint a new generation when it is extended, and makes it active", async () => {
     const debuggerHub = await start();
     const id = await create(debuggerHub, { expiresInMs: 60_000 });
@@ -113,35 +85,6 @@ describe("PATCH /api/v1/debugger/breakpoints/{breakpointId}", () => {
     expect([reply.body.state, await generationsOf(debuggerHub, id)]).toEqual([
       "active",
       { generation: 2, placedGeneration: 1 },
-    ]);
-  });
-
-  it("gives a disabled breakpoint whose time ran out a new generation when it is enabled", async () => {
-    const debuggerHub = await start();
-    const id = await create(debuggerHub, { expiresInMs: 60_000 });
-    await change(debuggerHub, id, { enabled: false });
-    debuggerHub.advance(61_000);
-
-    const reply = await change(debuggerHub, id, { enabled: true });
-
-    expect([reply.body.state, await generationsOf(debuggerHub, id)]).toEqual([
-      "expired",
-      { generation: 2, placedGeneration: 1 },
-    ]);
-  });
-
-  it("makes a breakpoint done by lowering its hit limit to its hits, and active again by raising it", async () => {
-    const debuggerHub = await start();
-    const id = await create(debuggerHub);
-    await setHits(debuggerHub, id, 5);
-
-    const lowered = await change(debuggerHub, id, { hitLimit: 5 });
-    const raised = await change(debuggerHub, id, { hitLimit: 6 });
-
-    expect([lowered.body.state, raised.body.state, await generationsOf(debuggerHub, id)]).toEqual([
-      "done",
-      "active",
-      { generation: 1, placedGeneration: 1 },
     ]);
   });
 

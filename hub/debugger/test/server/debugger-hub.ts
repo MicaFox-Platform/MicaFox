@@ -3,7 +3,7 @@ import type { Feature, FeatureAccess, FeatureEvent, Hub, HubOptions } from "@mic
 import { sql } from "kysely";
 import type { QueryResult, RawBuilder, Transaction } from "kysely";
 import { Writable } from "node:stream";
-import { inject } from "vitest";
+import { afterAll, inject } from "vitest";
 
 import { debuggerFeature } from "../../src/server/index.js";
 
@@ -44,6 +44,13 @@ export interface DebuggerHub {
   /** Runs SQL over every organization's rows, as a check or to set what no route sets, such as `hits`. */
   query: <T>(query: RawBuilder<T>) => Promise<T[]>;
   stop: () => Promise<void>;
+}
+
+// Everything a route test changes: the debugger's tables, the seeded memberships one test removes, what was recorded,
+// and the clock
+interface Resettable {
+  hub: DebuggerHub;
+  reset: () => Promise<void>;
 }
 
 interface Seeded {
@@ -185,8 +192,26 @@ const createSend =
     return { status: response.status, body: text === "" ? {} : (JSON.parse(text) as Record<string, unknown>) };
   };
 
+const DEBUGGER_TABLES = ["debugger_snapshots", "debugger_breakpoint_statuses", "debugger_breakpoints"];
+
+// Back to the state right after the seed: no breakpoint, the seeded memberships, nothing recorded, the real time
+const resetTo = async (seeded: Seeded, debuggerHub: DebuggerHub): Promise<void> => {
+  await debuggerHub.hub.db.system("test: reset the debugger", async (trx) => {
+    await sql`truncate ${sql.join(DEBUGGER_TABLES.map((table) => sql.table(table)))}`.execute(trx);
+    await sql`delete from memberships where org_id in (${seeded.orgId}, ${seeded.strangerOrgId})`.execute(trx);
+    await sql`insert into memberships (user_id, org_id, role) values
+      (${seeded.users.owner}, ${seeded.orgId}, 'owner'),
+      (${seeded.users.member}, ${seeded.orgId}, 'member'),
+      (${seeded.users.stranger}, ${seeded.strangerOrgId}, 'owner')`.execute(trx);
+  });
+  debuggerHub.published.length = 0;
+  debuggerHub.resends.length = 0;
+};
+
 /** Starts a hub in test mode with the debugger, on PGlite in memory from the migrated seed. */
-export const startDebuggerHub = async (): Promise<DebuggerHub> => {
+export const startDebuggerHub = async (): Promise<DebuggerHub> => (await startResettable()).hub;
+
+const startResettable = async (): Promise<Resettable> => {
   const clock = { offsetMs: 0 };
   const state: { seeded?: Seeded } = {};
   const record: Pick<DebuggerHub, "published" | "resends"> = { published: [], resends: [] };
@@ -205,7 +230,7 @@ export const startDebuggerHub = async (): Promise<DebuggerHub> => {
   const seeded = await seed(hub);
   state.seeded = seeded;
   const send = createSend(running.url);
-  return {
+  const debuggerHub: DebuggerHub = {
     hub,
     orgId: seeded.orgId,
     environmentId: seeded.environmentId,
@@ -226,4 +251,36 @@ export const startDebuggerHub = async (): Promise<DebuggerHub> => {
       await hub.stop();
     },
   };
+  return {
+    hub: debuggerHub,
+    reset: async () => {
+      clock.offsetMs = 0;
+      await resetTo(seeded, debuggerHub);
+    },
+  };
+};
+
+let shared: Promise<Resettable> | undefined;
+
+// The file's hub lives as long as the file; registered at load, as Vitest refuses a hook added from inside a test
+afterAll(async () => {
+  const opened = await shared?.catch(() => undefined);
+  shared = undefined;
+  await opened?.hub.stop();
+});
+
+/**
+ * The file's one hub, started by its first test and reset before each next one: no breakpoint, the seeded people and
+ * memberships, nothing published, the hub's clock at real time. Tests of one file run one after another. A test
+ * changes only the debugger's tables and the memberships, which the reset restores; a test that needs anything else
+ * changed, such as a role or a project, starts a hub of its own with `startDebuggerHub`.
+ */
+export const openSharedDebuggerHub = async (): Promise<DebuggerHub> => {
+  if (shared === undefined) {
+    shared = startResettable();
+    return (await shared).hub;
+  }
+  const opened = await shared;
+  await opened.reset();
+  return opened.hub;
 };

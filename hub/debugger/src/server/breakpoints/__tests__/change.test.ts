@@ -99,6 +99,49 @@ describe("planChange", () => {
     expect(plan).toMatchObject({ kind: "changed", next: { generation: 4 }, becomesActive: false });
   });
 
+  it.each([
+    ["file", { file: "src/b.ts" }],
+    ["line", { line: 2 }],
+    ["limits", { limits: { maxDepth: 3, maxItems: 50 } }],
+  ] as const)("places the breakpoint anew on a change of %s", (_field, set) => {
+    const plan = planChange(fields(), changes(set), NOW);
+
+    expect(plan).toMatchObject({ kind: "changed", next: { generation: 5, placedGeneration: 5, revision: 8 } });
+  });
+
+  it.each([
+    ["the target", { service: "cart", labels: { region: "eu" } }],
+    ["the hit limit", { hitLimit: 10 }],
+    ["the expiry of a breakpoint whose time has not run out", { expiresInMs: 7_200_000 }],
+    ["the enabled switch", { enabled: false }],
+  ] as const)("keeps the generation on a change of %s", (_change, set) => {
+    const plan = planChange(fields(), changes(set), NOW);
+
+    expect(plan).toMatchObject({ kind: "changed", next: { generation: 4, placedGeneration: 2, revision: 8 } });
+  });
+
+  it("gives an expired breakpoint a new generation when it is extended, and makes it active", () => {
+    const plan = planChange(fields({ expiresAt: new Date(NOW - 1000) }), changes({ expiresInMs: 600_000 }), NOW);
+
+    expect(plan).toMatchObject({ kind: "changed", next: { generation: 5, placedGeneration: 2 }, becomesActive: true });
+  });
+
+  it("gives a disabled breakpoint whose time ran out a new generation when it is enabled, still expired", () => {
+    const plan = planChange(
+      fields({ enabled: false, expiresAt: new Date(NOW - 1000) }),
+      changes({ enabled: true }),
+      NOW,
+    );
+
+    expect(plan).toMatchObject({ kind: "changed", next: { generation: 5, placedGeneration: 2 }, becomesActive: false });
+  });
+
+  it("makes a breakpoint done by lowering its hit limit to its hits, under the same generation", () => {
+    const plan = planChange(fields({ hits: 5 }), changes({ hitLimit: 5 }), NOW);
+
+    expect(plan).toMatchObject({ kind: "changed", next: { generation: 4, hitLimit: 5 }, becomesActive: false });
+  });
+
   it("makes a done breakpoint active by raising its hit limit, under the same generation", () => {
     const plan = planChange(fields({ hits: 100 }), changes({ hitLimit: 101 }), NOW);
 

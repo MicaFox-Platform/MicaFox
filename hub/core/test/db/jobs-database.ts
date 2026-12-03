@@ -2,12 +2,15 @@ import { sql } from "kysely";
 
 import { addOrgPolicy, CORE_MIGRATIONS, migrate } from "../../src/server/db/index.js";
 import type { Database } from "../../src/server/db/index.js";
-import { openTestDatabase, ORG_A, ORG_B } from "../db/test-database.js";
+import { openSharedTestDatabase, ORG_A, ORG_B } from "../db/test-database.js";
 import type { TestDatabase } from "../db/test-database.js";
 
-/** Opens the test database with hub-core's migrations and organizations A and B. */
+/**
+ * Opens the file's shared test database with hub-core's migrations and organizations A and B; its `close` resets it
+ * for the next test (`openSharedTestDatabase`).
+ */
 export const openJobsDatabase = async (): Promise<TestDatabase> => {
-  const test = await openTestDatabase({ migrated: true });
+  const test = await openSharedTestDatabase();
   await migrate(
     test.db,
     { url: test.ownerUrl ?? test.url, packages: [CORE_MIGRATIONS], log: test.logger },

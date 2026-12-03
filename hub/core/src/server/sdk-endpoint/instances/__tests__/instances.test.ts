@@ -27,6 +27,17 @@ let events: HubEvent[];
 let warnings: string[];
 let instances: Instances;
 
+// The test database, whose scoped calls fail as while Postgres is down once `state.isDown` is set
+const downWhen = (db: Database, state: { isDown: boolean }): Database => ({
+  ...db,
+  forOrg: async (orgId, run) => {
+    if (state.isDown) {
+      throw new Error("connection refused");
+    }
+    return await db.forOrg(orgId, run);
+  },
+});
+
 const instancesOf = (db: Database): Instances =>
   createInstances({
     db,
@@ -67,6 +78,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  // A write still running would meet the reset of the shared database
+  await instances.idle();
   await test.close();
 });
 
@@ -204,18 +217,21 @@ describe("going offline", () => {
   });
 
   it("logs a failed last-seen write and still says it disconnected", async () => {
+    const database = { isDown: false };
+    const flaky = instancesOf(downWhen(test.db, database));
     const one = session();
-    await instances.track(one);
+    await flaky.track(one);
     events.length = 0;
-    await test.close();
+    database.isDown = true;
 
-    await closeAndSettle(one);
+    one.close();
+    await one.closed;
+    await flaky.idle();
 
     expect([warnings, events.map((event) => event.type)]).toEqual([
       ["instances.last-seen-failed"],
       ["instance.disconnected"],
     ]);
-    test = await openJobsDatabase();
   });
 });
 
