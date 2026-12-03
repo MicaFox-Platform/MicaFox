@@ -265,8 +265,8 @@ git commit ──▶ commit-msg ──▶ git push ──▶ pre-push ──▶ 
 - ESLint's cache is keyed by file content and does not see a type change in another file, so a local run can miss an
   error that CI, which starts without the cache, reports. `rm -r node_modules/.cache/eslint` forces a full lint.
 - A green `pnpm verify` records its tree in `node_modules/.cache/micafox/` (`.github/scripts/verify-cache.sh`), and
-  `pre-push` skips the run when the tree is the same: the Node version, HEAD, every change against it and the
-  untracked files. Any edit, commit or other Node version means a full run.
+  `pre-push` skips the run when the tree is the same: the Node version and the content of every tracked and untracked
+  file. Any edit or other Node version means a full run; committing what was checked does not.
 - Merge commits and `fixup!`, `squash!`, `amend!` commits pass `commit-msg`; `pre-push` stops the ones left
   unsquashed: run `git rebase -i --autosquash <base>`.
 - `--no-verify` skips a hook once; CI still runs the same checks.
