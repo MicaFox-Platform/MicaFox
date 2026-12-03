@@ -168,7 +168,12 @@ const createStop = (parts: {
   beginStop: () => void;
 }): Hub["stop"] => {
   const { app, hooks, db, logger, clock } = parts;
-  const runShutdown = createShutdown({ app, hooks, closeDatabase: db.close, log: logger.log, clock });
+  // The write queue is written after every hook, whoever added it, so rows they queue while stopping are written too
+  const closeDatabase = async (): Promise<void> => {
+    await db.writer.stop();
+    await db.close();
+  };
+  const runShutdown = createShutdown({ app, hooks, closeDatabase, log: logger.log, clock });
   let stopping: Promise<StopResult> | undefined;
   return () => {
     stopping ??= (async () => {

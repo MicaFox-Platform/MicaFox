@@ -8,6 +8,7 @@ import { afterAll, inject } from "vitest";
 
 import { addOrgPolicy, createDatabase } from "../../src/server/db/index.js";
 import type { Database } from "../../src/server/db/index.js";
+import type { Timers } from "../../src/server/observability/index.js";
 import { captureLog } from "../server/log-capture.js";
 import type { LogCapture } from "../server/log-capture.js";
 
@@ -19,6 +20,14 @@ export const TEST_DATABASE_URL = process.env.MICAFOX_TEST_DATABASE_URL;
 
 /** Whether the tests run on Postgres, which tests that need several connections require. */
 export const isOnPostgres = TEST_DATABASE_URL !== undefined && TEST_DATABASE_URL !== "";
+
+/** Node's own timers, for databases whose writer does not run on a fake clock. */
+export const systemTimers: Timers = {
+  setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
+  clearTimeout: (handle) => {
+    clearTimeout(handle);
+  },
+};
 
 export const ORG_A = "0b6f3a52-6a3e-4e55-9d0c-6f1c1d2b8a01";
 export const ORG_B = "4d1e9c07-21b4-4f0a-8c3e-0a9f7e5d6b02";
@@ -120,6 +129,8 @@ export const openTestDatabase = async (
       ? { pgliteSeed: inject(options.migrated === true ? "pgliteSeed" : "pgliteEmptySeed") }
       : {}),
     poolSize: options.poolSize ?? 10,
+    writeQueueMaxBytes: 1_048_576,
+    timers: systemTimers,
     log: logger,
     warnCollapsed: (key, fields) => {
       waiting.shift()?.({ key, fields });

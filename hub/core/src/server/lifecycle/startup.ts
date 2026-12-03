@@ -39,6 +39,8 @@ export const openDatabase = (
   const db = createDatabase({
     url: settings.databaseUrl,
     poolSize: settings.databasePoolSize,
+    writeQueueMaxBytes: settings.writeQueueMaxBytes,
+    timers,
     log: logger.log,
     warnCollapsed: logger.warnCollapsed,
     ...(pgliteSeed === undefined ? {} : { pgliteSeed }),

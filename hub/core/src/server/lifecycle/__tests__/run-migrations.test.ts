@@ -5,6 +5,7 @@ import path from "node:path";
 import pino from "pino";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { systemTimers } from "../../../../test/db/test-database.js";
 import { emptyFeature, paidFeature } from "../../../../test/feature/fixtures.js";
 import { envOf, TEST_MODE_LINES } from "../../../../test/server/env.js";
 import { captureLog } from "../../../../test/server/log-capture.js";
@@ -79,6 +80,8 @@ const recordFutureMigration = async (folder: string): Promise<void> => {
   const db = createDatabase({
     url: `pglite:${folder}`,
     poolSize: 1,
+    writeQueueMaxBytes: 1_048_576,
+    timers: systemTimers,
     log: pino({ level: "silent" }),
     warnCollapsed: () => undefined,
   });
