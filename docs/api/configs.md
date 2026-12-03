@@ -99,7 +99,9 @@ extensions get the base rules only. On top of those presets, the highlights:
   `== null`, `const`, no `enum`, `for...in`, `#private`, nested ternaries, `else` after `return` or reassigned
   parameters, `T[]` only for simple element types, object literals annotated rather than asserted, no TODO-style
   comments.
-- **Imports:** sorted, no duplicates, no cycles, no relative imports into another package.
+- **Imports:** sorted, no duplicates, no cycles, no relative imports into another package. An import of a package
+  resolves through its `@micafox/source` export condition first, so a workspace package is read from its sources and
+  the lint never depends on a `dist/` that a build may be rewriting.
 - **Naming:** `camelCase`; `UPPER_CASE` also for constants and static readonly properties; `PascalCase` for types
   and imports; a leading `_` only on parameters; no `I` prefix on interfaces; destructured names and quoted
   property names unchecked.
