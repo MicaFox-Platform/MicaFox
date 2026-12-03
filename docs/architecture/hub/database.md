@@ -105,14 +105,23 @@ Why Kysely and per-package migrations:
 
 1. Features write high-rate rows, such as snapshots, through `writer.insert(table, orgId, row)`, never one
    `INSERT` each. Rows that only hold the latest value, such as a breakpoint's status on an instance, go through
-   `writer.upsert(table, orgId, row, key)`: a newer row with the same key replaces the queued one.
+   `writer.upsert(table, orgId, row, key)`, where `key` names the columns of the table's unique index: a newer row
+   with the same table, organization and key values replaces the queued one. The row's `org_id` is always `orgId`.
 2. The writer flushes every 50 ms or at 500 rows: one transaction that, for each organization's group, runs
-   `set_config('micafox.org_id', …, true)` and one multi-row `INSERT`, or `INSERT … ON CONFLICT … DO UPDATE`.
-3. The queue holds at most `MICAFOX_WRITE_QUEUE_MAX_BYTES` (10 MiB). While Postgres is down it retries with backoff,
-   and rows that do not fit are dropped and counted.
+   `set_config('micafox.org_id', …, true)` and one multi-row `INSERT`, or `INSERT … ON CONFLICT … DO UPDATE`, per
+   table and set of columns.
+3. The queue holds at most `MICAFOX_WRITE_QUEUE_MAX_BYTES` (10 MiB), rows in flight included. Rows that do not fit
+   are dropped and counted. While Postgres is down, or a flush fails for any reason but its data, the rows stay
+   queued and the flush retries with a doubling delay from 250 ms to 10 s, with a collapsed warning.
 4. A flush that fails on its data, SQLSTATE class 22 or 23, is never retried whole: the writer splits it, writes
-   the good rows, and drops and counts the rows Postgres rejects, with a collapsed warning naming the table.
-5. The pool has `MICAFOX_DATABASE_POOL_SIZE` connections (10); a larger machine raises it together with the limits.
+   the good rows, and drops and counts the rows Postgres rejects, with a collapsed warning naming the table, the
+   SQLSTATE and the constraint, never the values. Two upserts that Postgres takes for one row, which the queue
+   cannot always tell apart, fail with `21000` and are split the same way, so they are written in order.
+5. `writer.stats()` returns the rows written, the rows and bytes queued, and the rows dropped by reason
+   (`queue-full`, `rejected`, `stopped`); the metrics read it.
+6. On stop, after every stop hook, the writer writes the queue for up to 5 s, then drops and counts what is left;
+   rows queued after that are dropped. The database closes right after it.
+7. The pool has `MICAFOX_DATABASE_POOL_SIZE` connections (10); a larger machine raises it together with the limits.
 
 ### Waiting for the database
 

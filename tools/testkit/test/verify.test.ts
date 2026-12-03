@@ -9,6 +9,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { E2E_TEST_TIMEOUT_MS } from "../src/processes.js";
+import { cleanEnv } from "./script-env/index.js";
 
 const ROOT = path.join(import.meta.dirname, "..", "..", "..");
 const SCRIPT = path.join(ROOT, ".github", "scripts", "verify.sh");
@@ -16,10 +17,8 @@ const CACHE_SCRIPT = path.join(ROOT, ".github", "scripts", "verify-cache.sh");
 const ESLINT = path.join(ROOT, "node_modules", ".bin", "eslint");
 // The developer's git config may sign commits or lack an identity; the fixture repository must not depend on it
 const GIT_ENV: NodeJS.ProcessEnv = {
-  ...process.env,
+  ...cleanEnv(),
   ...Object.fromEntries([
-    ["GIT_CONFIG_GLOBAL", "/dev/null"],
-    ["GIT_CONFIG_NOSYSTEM", "1"],
     ["GIT_AUTHOR_NAME", "Test"],
     ["GIT_AUTHOR_EMAIL", "test@example.com"],
     ["GIT_COMMITTER_NAME", "Test"],
@@ -189,9 +188,12 @@ describe("verify.sh", { timeout: E2E_TEST_TIMEOUT_MS }, () => {
     run.kill("SIGTERM");
 
     expect(await exited).toBe(130);
-    await vi.waitFor(() => {
-      expect(isRunning(pid)).toBe(false);
-    });
+    await vi.waitFor(
+      () => {
+        expect(isRunning(pid)).toBe(false);
+      },
+      { timeout: 5000 },
+    );
   });
 
   it("rejects a step that is not a script of package.json and runs nothing", () => {

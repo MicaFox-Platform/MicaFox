@@ -1,20 +1,11 @@
 import { sql } from "kysely";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { startDebuggerHub } from "../../../../test/server/debugger-hub.js";
+import { openSharedDebuggerHub } from "../../../../test/server/debugger-hub.js";
 import type { DebuggerHub } from "../../../../test/server/debugger-hub.js";
 
-let started: DebuggerHub | undefined;
-
-afterEach(async () => {
-  await started?.stop();
-  started = undefined;
-});
-
-const start = async (): Promise<DebuggerHub> => {
-  started = await startDebuggerHub();
-  return started;
-};
+// One hub for the file, reset before each test
+const start = async (): Promise<DebuggerHub> => await openSharedDebuggerHub();
 
 // A breakpoint with the status an instance reported for it, as the intake will write it
 const createWithStatus = async (debuggerHub: DebuggerHub): Promise<string> => {

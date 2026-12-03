@@ -3,6 +3,8 @@ import type { Kysely, KyselyPlugin, Transaction } from "kysely";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Logger } from "pino";
 
+import type { Writer } from "./writer/index.js";
+
 /**
  * The hub's tables as Kysely sees them. They come with the migrations; until then no table is known, and a query
  * names its own with `withTables<...>()`, which `unknown` passes through unchanged.
@@ -10,7 +12,7 @@ import type { Logger } from "pino";
 export type HubTables = unknown;
 
 /** The three ways code gets the database: docs/architecture/hub/database.md#scoping-a-query. */
-export interface Database {
+export interface Scopes {
   /** Runs `run` in a transaction that sees and writes only the rows of `orgId`. */
   forOrg: <T>(orgId: string, run: (db: Transaction<HubTables>) => Promise<T>) => Promise<T>;
   /** The global tables, without an organization; only `access/` and `db/` use it (ESLint). */
@@ -26,6 +28,11 @@ export interface Database {
   ) => Promise<T>;
   /** Closes the pool, or PGlite; the hub calls it last when it stops. */
   close: () => Promise<void>;
+}
+
+/** The scopes and the write queue of high-rate rows: docs/architecture/hub/database.md#writing-in-batches. */
+export interface Database extends Scopes {
+  writer: Writer;
 }
 
 /** A database call inside `forOrg` or `system` did not go through the transaction that call was given. */
@@ -58,7 +65,7 @@ const rejectInsideScope = (scopes: AsyncLocalStorage<Scope>): KyselyPlugin => ({
 });
 
 /** Builds the three handles over one Kysely instance; `close` destroys it. */
-export const createScopes = (kysely: Kysely<HubTables>, log: Logger): Database => {
+export const createScopes = (kysely: Kysely<HubTables>, log: Logger): Scopes => {
   const scopes = new AsyncLocalStorage<Scope>();
 
   // Each setting is local to the transaction, so it is gone before the connection returns to the pool

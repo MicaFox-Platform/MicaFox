@@ -5,15 +5,16 @@ import pg from "pg";
 import pino from "pino";
 import type { Logger } from "pino";
 
-import { connectDatabase, probeRole } from "./connect.js";
+import { connectDatabase, probeRole, retryDelayMs } from "./connect.js";
 import { CORE_MIGRATIONS, GLOBAL_TABLES } from "./migrations/index.js";
 import { migrate as runMigrator } from "./migrator/index.js";
 import type { MigrationPackage } from "./migrator/index.js";
 import { createPgliteDialect, writeSeed } from "./pglite/index.js";
 import type { PgliteOptions } from "./pglite/index.js";
 import { createScopes } from "./scope.js";
-import type { Database, HubTables } from "./scope.js";
+import type { Database, HubTables, Scopes } from "./scope.js";
 import { asText, TEXT_TYPE_IDS } from "./value-types.js";
+import { createWriter } from "./writer/index.js";
 import type { Timers } from "../observability/index.js";
 
 export { DatabaseRoleError } from "./connect.js";
@@ -25,6 +26,7 @@ export { APP_ROLE } from "./pglite/index.js";
 export { NestedScopeError } from "./scope.js";
 export { hasUnstorable, replaceUnstorable } from "./storable-text.js";
 export type { Database, HubTables } from "./scope.js";
+export type { DropReason, Writer, WriterStats } from "./writer/index.js";
 
 /** What the database needs from the settings and the hub. */
 export interface DatabaseOptions {
@@ -33,6 +35,9 @@ export interface DatabaseOptions {
   /** The migrated `.tar.gz`, or `.tar`, a `pglite:memory` or a new `pglite:<folder>` starts from; ignored on Postgres. */
   pgliteSeed?: string;
   poolSize: number;
+  /** `MICAFOX_WRITE_QUEUE_MAX_BYTES`. */
+  writeQueueMaxBytes: number;
+  timers: Timers;
   log: Logger;
   warnCollapsed: (key: string, fields: Record<string, unknown>, message: string) => void;
 }
@@ -90,12 +95,23 @@ export const createDatabase = (options: DatabaseOptions): Database => {
   const dialect = options.url.startsWith(PGLITE_PREFIX)
     ? pgliteDialectOf(options.url.slice(PGLITE_PREFIX.length), options)
     : createPostgresDialect(options);
-  return createScopes(new Kysely<HubTables>({ dialect }), options.log);
+  const kysely = new Kysely<HubTables>({ dialect });
+  const writer = createWriter({
+    // The writer sets the organization of each group itself, so it does not go through forOrg
+    transact: async (run) => {
+      await kysely.transaction().execute(run);
+    },
+    maxBytes: options.writeQueueMaxBytes,
+    timers: options.timers,
+    retryDelayMs,
+    warnCollapsed: options.warnCollapsed,
+  });
+  return { ...createScopes(kysely, options.log), writer };
 };
 
 /** The hub's readiness step for the database: see `connectDatabase`. */
 export const connect = async (
-  db: Database,
+  db: Pick<Scopes, "global">,
   options: Pick<DatabaseOptions, "warnCollapsed"> & { timers: Timers },
   signal: AbortSignal,
 ): Promise<void> => {
@@ -111,7 +127,11 @@ export interface MigrateOptions extends Pick<DatabaseOptions, "log"> {
 }
 
 /** The hub's readiness step for the schema: see `migrate` in `migrator/`; it runs after `connect`. */
-export const migrate = async (db: Database, options: MigrateOptions, signal: AbortSignal): Promise<void> => {
+export const migrate = async (
+  db: Pick<Scopes, "global">,
+  options: MigrateOptions,
+  signal: AbortSignal,
+): Promise<void> => {
   const { role } = await probeRole(db.global);
   await runMigrator(
     {

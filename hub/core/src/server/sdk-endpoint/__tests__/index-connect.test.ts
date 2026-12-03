@@ -1,10 +1,11 @@
 import { CLOSE_CODES } from "@micafox/protocol";
 import { once } from "node:events";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { keyOf, openEndpointApp, tokenOf } from "../../../../test/sdk-endpoint/endpoint-app.js";
 import type { EndpointApp } from "../../../../test/sdk-endpoint/endpoint-app.js";
 import { connectSdk, helloOf, openSdk } from "../../../../test/sdk-endpoint/sdk-client.js";
+import { waitForEvent } from "../../../../test/server/wait-for-event.js";
 
 const TOKEN = tokenOf("a");
 const apps: EndpointApp[] = [];
@@ -72,7 +73,7 @@ describe("GET /sdk before the upgrade", () => {
       release = resolve;
     });
     const attempts = [connectSdk(app.url, { token: TOKEN }), connectSdk(app.url, { token: tokenOf("b") })];
-    await vi.waitFor(() => {
+    await waitForEvent(() => {
       expect(app.database.lookups).toBe(2);
     });
 
@@ -90,7 +91,7 @@ describe("GET /sdk before the upgrade", () => {
       release = resolve;
     });
     const attempts = [connectSdk(app.url, { token: TOKEN }), connectSdk(app.url, { token: TOKEN })];
-    await vi.waitFor(() => {
+    await waitForEvent(() => {
       expect(app.database.lookups).toBeGreaterThan(0);
     });
 

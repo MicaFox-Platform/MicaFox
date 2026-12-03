@@ -1,20 +1,11 @@
 import { sql } from "kysely";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { startDebuggerHub } from "../../../../test/server/debugger-hub.js";
+import { openSharedDebuggerHub } from "../../../../test/server/debugger-hub.js";
 import type { DebuggerHub } from "../../../../test/server/debugger-hub.js";
 
-let started: DebuggerHub | undefined;
-
-afterEach(async () => {
-  await started?.stop();
-  started = undefined;
-});
-
-const start = async (): Promise<DebuggerHub> => {
-  started = await startDebuggerHub();
-  return started;
-};
+// One hub for the file, reset before each test
+const start = async (): Promise<DebuggerHub> => await openSharedDebuggerHub();
 
 // Creates a breakpoint on `file`, a second apart from the one before, so the newest-first order is plain
 const create = async (debuggerHub: DebuggerHub, body: Record<string, unknown>): Promise<string> => {

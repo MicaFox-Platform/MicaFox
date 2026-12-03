@@ -9,10 +9,17 @@ const IMPORT_RULES = new Set([
   "import-x/no-nodejs-modules",
 ]);
 
+// One ESLint for the file that runs only the import rules: they read an import's text, not its types, so no lint here
+// builds the type-checked program the rest of the config needs, which takes seconds
+const eslint = new ESLint({
+  cwd: ROOT,
+  ruleFilter: ({ ruleId }) => IMPORT_RULES.has(ruleId),
+  overrideConfig: { languageOptions: { parserOptions: { projectService: false, project: null } } },
+});
+
 // Lints one import as if it were in `entry` of hub/core/src, with the repository's real ESLint config.
-// Typed linting parses only files that exist, hence the entries; a parse error would hide every rule, so it throws.
+// A parse error would hide every rule, so it throws.
 const findRestrictedImports = async (entry: string, specifier: string): Promise<string[]> => {
-  const eslint = new ESLint({ cwd: ROOT });
   const filePath = path.join(ROOT, "hub/core/src", entry);
   const [result] = await eslint.lintText(`import "${specifier}";\n`, { filePath });
   const fatal = result?.messages.find((message) => message.fatal);
@@ -24,8 +31,7 @@ const findRestrictedImports = async (entry: string, specifier: string): Promise<
     .map((message) => message.message);
 };
 
-// The first lint builds a type-checked program, which takes longer than Vitest's default timeout
-describe("hub-core imports", { timeout: 60_000 }, () => {
+describe("hub-core imports", () => {
   it.each([
     ["@micafox/hub-debugger", "hub-core imports only @micafox/protocol and @micafox/ui"],
     ["@micafox/hub-debugger/web", "hub-core imports only @micafox/protocol and @micafox/ui"],
@@ -50,7 +56,7 @@ describe("hub-core imports", { timeout: 60_000 }, () => {
   );
 });
 
-describe("hub-core web imports", { timeout: 60_000 }, () => {
+describe("hub-core web imports", () => {
   it.each([
     ["../server/index.js", "./web and ./schema never import server code"],
     ["../server/db/index.js", "./web and ./schema never import server code"],
@@ -80,7 +86,7 @@ describe("hub-core web imports", { timeout: 60_000 }, () => {
   );
 });
 
-describe("hub-core schema imports", { timeout: 60_000 }, () => {
+describe("hub-core schema imports", () => {
   it.each([
     ["../server/index.js", "./web and ./schema never import server code"],
     ["../web/index.js", "it never imports ./web"],
@@ -100,7 +106,7 @@ describe("hub-core schema imports", { timeout: 60_000 }, () => {
   });
 });
 
-// A .tsx file does not exist yet, and typed linting parses only files that exist: the resolved config shows its rules
+// No .tsx file exists yet: the resolved config shows the rules one will get
 describe("hub-core .tsx web code", () => {
   const findNodeBan = async (file: string): Promise<unknown> => {
     // ESLint types the resolved config as `any`; a flat config always holds `rules`
@@ -119,10 +125,16 @@ describe("hub-core .tsx web code", () => {
   });
 });
 
-// Lints `code` as if it were `file`, an existing file (typed linting parses only those), with the repository's real
-// ESLint config, and returns the messages of `rule`
+// The syntax bans, like the import rules, read the code, not its types
+const syntaxEslint = new ESLint({
+  cwd: ROOT,
+  ruleFilter: ({ ruleId }) => ruleId === "no-restricted-syntax",
+  overrideConfig: { languageOptions: { parserOptions: { projectService: false, project: null } } },
+});
+
+// Lints `code` as if it were `file`, with the repository's real ESLint config, and returns the messages of `rule`
 const lintCode = async (file: string, code: string, rule: string): Promise<string[]> => {
-  const [result] = await new ESLint({ cwd: ROOT }).lintText(code, { filePath: path.join(ROOT, file) });
+  const [result] = await syntaxEslint.lintText(code, { filePath: path.join(ROOT, file) });
   const fatal = result?.messages.find((message) => message.fatal);
   if (fatal) {
     throw new Error(fatal.message);
@@ -143,7 +155,7 @@ const GLOBAL_HANDLE = "db.global is for access/ and db/ only";
 const READ_GLOBAL = "export const read = (db: { global: unknown }): unknown => db.global;\n";
 const GLOBAL_SELECTOR = "MemberExpression[computed=false][property.name='global']";
 
-describe("db.global", { timeout: 60_000 }, () => {
+describe("db.global", () => {
   it.each([
     ["a member", READ_GLOBAL],
     ["a computed member", "export const read = (db: { global: unknown }): unknown => db['global'];\n"],

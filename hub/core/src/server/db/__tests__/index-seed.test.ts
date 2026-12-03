@@ -5,6 +5,7 @@ import path from "node:path";
 import pino from "pino";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { systemTimers } from "../../../../test/db/test-database.js";
 import { captureLog } from "../../../../test/server/log-capture.js";
 import type { LogCapture } from "../../../../test/server/log-capture.js";
 import { buildPgliteSeed, CORE_MIGRATIONS, createDatabase, migrate } from "../index.js";
@@ -25,6 +26,8 @@ const open = (url: string, options: { seed?: string; log?: LogCapture } = {}): D
   const db = createDatabase({
     url,
     poolSize: 1,
+    writeQueueMaxBytes: 1_048_576,
+    timers: systemTimers,
     log: pino({}, log.stream),
     warnCollapsed: () => undefined,
     ...(options.seed === undefined ? {} : { pgliteSeed: options.seed }),

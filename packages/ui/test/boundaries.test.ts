@@ -5,10 +5,17 @@ import { describe, expect, it } from "vitest";
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 const IMPORT_RULES = new Set(["no-restricted-imports", "@typescript-eslint/no-restricted-imports"]);
 
+// One ESLint for the file that runs only the import rules: they read an import's text, not its types, so no lint here
+// builds the type-checked program the rest of the config needs, which takes seconds
+const eslint = new ESLint({
+  cwd: ROOT,
+  ruleFilter: ({ ruleId }) => IMPORT_RULES.has(ruleId),
+  overrideConfig: { languageOptions: { parserOptions: { projectService: false, project: null } } },
+});
+
 // Lints one import as if it were in packages/ui/src/index.ts, with the repository's real ESLint config.
-// Typed linting parses only files that exist, hence the entry; a parse error would hide every rule, so it throws.
+// A parse error would hide every rule, so it throws.
 const findRestrictedImports = async (specifier: string): Promise<string[]> => {
-  const eslint = new ESLint({ cwd: ROOT });
   const filePath = path.join(ROOT, "packages/ui/src/index.ts");
   const [result] = await eslint.lintText(`import "${specifier}";\n`, { filePath });
   const fatal = result?.messages.find((message) => message.fatal);
@@ -20,8 +27,7 @@ const findRestrictedImports = async (specifier: string): Promise<string[]> => {
     .map((message) => message.message);
 };
 
-// The first lint builds a type-checked program, which takes longer than Vitest's default timeout
-describe("ui imports", { timeout: 60_000 }, () => {
+describe("ui imports", () => {
   it.each(["@micafox/protocol", "@micafox/hub-core/web", "@micafox/hub"])("rejects %s", async (specifier) => {
     const messages = await findRestrictedImports(specifier);
 
@@ -41,7 +47,7 @@ describe("ui imports", { timeout: 60_000 }, () => {
   });
 });
 
-// A .tsx file does not exist yet, and typed linting parses only files that exist: the resolved config shows its rules
+// No .tsx file exists yet: the resolved config shows the rules one will get
 describe("ui .tsx imports", () => {
   it("bans the test kit in a .tsx component", async () => {
     // ESLint types the resolved config as `any`; a flat config always holds `rules`

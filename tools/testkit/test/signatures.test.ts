@@ -8,6 +8,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { cleanEnv } from "./script-env/index.js";
+
 const ROOT = path.join(import.meta.dirname, "..", "..", "..");
 const SCRIPT = path.join(ROOT, ".github", "scripts", "check-signatures.sh");
 const HOW_TO = "docs/development.md#signing-commits";
@@ -54,7 +56,7 @@ const runPr = (extraEnv: ReadonlyArray<readonly [string, string]> = []): SpawnSy
   spawnSync("bash", [SCRIPT, "pr", "MicaFox-Platform/MicaFox", "42"], {
     cwd: dir,
     env: {
-      ...process.env,
+      ...cleanEnv(),
       ...Object.fromEntries([
         ["PATH", [path.join(state, "bin"), process.env.PATH].join(path.delimiter)],
         ["STATE", state],
@@ -66,10 +68,8 @@ const runPr = (extraEnv: ReadonlyArray<readonly [string, string]> = []): SpawnSy
 
 // A repository of its own, with no global config: only the SSH signing settings below decide what is signed
 const GIT_ENV: NodeJS.ProcessEnv = {
-  ...process.env,
+  ...cleanEnv(),
   ...Object.fromEntries([
-    ["GIT_CONFIG_GLOBAL", "/dev/null"],
-    ["GIT_CONFIG_NOSYSTEM", "1"],
     ["GIT_AUTHOR_NAME", "Fixture"],
     ["GIT_AUTHOR_EMAIL", "fixture@example.com"],
     ["GIT_COMMITTER_NAME", "Fixture"],

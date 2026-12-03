@@ -5,11 +5,18 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { isOnPostgres, openTestDatabase, TEST_DATABASE_URL } from "../../../../test/db/test-database.js";
+import {
+  createNotes,
+  isOnPostgres,
+  openTestDatabase,
+  ORG_A,
+  TEST_DATABASE_URL,
+} from "../../../../test/db/test-database.js";
 import { envOf, TEST_MODE_LINES } from "../../../../test/server/env.js";
 import { get } from "../../../../test/server/http.js";
 import { captureLog } from "../../../../test/server/log-capture.js";
 import type { LogCapture } from "../../../../test/server/log-capture.js";
+import { waitForEvent } from "../../../../test/server/wait-for-event.js";
 import { createHub, runHub } from "../index.js";
 import type { Hub } from "../index.js";
 
@@ -81,6 +88,34 @@ describe("the hub's database", () => {
     await expect(get(running.url, "/readyz")).resolves.toMatchObject({ status: 200 });
   });
 
+  it("writes the write queue when it stops, while the database is still open", async () => {
+    const { hub } = create(TEST_MODE_LINES);
+    const running = await hub.start();
+    await running.ready;
+    await createNotes(hub.db);
+    hub.db.writer.insert("notes", ORG_A, { body: "queued" });
+
+    const result = await hub.stop();
+
+    expect(result).toEqual({ clean: true });
+    expect(hub.db.writer.stats()).toMatchObject({ writtenRows: 1, queuedRows: 0 });
+  });
+
+  it("limits the write queue to MICAFOX_WRITE_QUEUE_MAX_BYTES", async () => {
+    // {"body":"a"} is 12 bytes: two rows fit
+    const { hub } = create([...TEST_MODE_LINES, "MICAFOX_WRITE_QUEUE_MAX_BYTES=30"]);
+    const running = await hub.start();
+    await running.ready;
+    await createNotes(hub.db);
+    hub.db.writer.insert("notes", ORG_A, { body: "a" });
+    hub.db.writer.insert("notes", ORG_A, { body: "b" });
+
+    hub.db.writer.insert("notes", ORG_A, { body: "c" });
+
+    expect(hub.db.writer.stats()).toMatchObject({ queuedRows: 2 });
+    expect(hub.db.writer.stats().droppedRows["queue-full"]).toBe(1);
+  });
+
   it("stops cleanly when it never started, without opening the database", async () => {
     const { hub, log } = create(TEST_MODE_LINES);
 
@@ -96,7 +131,7 @@ describe("the hub's database", () => {
     const running = await hub.start();
     const unreachable = (): unknown[] =>
       log.lines().filter((line) => line.msg === "The database is unreachable; retrying");
-    await vi.waitFor(() => {
+    await waitForEvent(() => {
       expect(unreachable()).toHaveLength(1);
     });
 

@@ -8,12 +8,19 @@ const IMPORT_RULES = new Set([
   "@typescript-eslint/no-restricted-imports",
   "import-x/no-nodejs-modules",
 ]);
+
+// One ESLint for the file that runs only the import rules: they read an import's text, not its types, so no lint here
+// builds the type-checked program the rest of the config needs, which takes seconds
+const eslint = new ESLint({
+  cwd: ROOT,
+  ruleFilter: ({ ruleId }) => IMPORT_RULES.has(ruleId),
+  overrideConfig: { languageOptions: { parserOptions: { projectService: false, project: null } } },
+});
 const FEATURE_MESSAGE = "A hub feature imports only @micafox/protocol, hub-core and ui, never another feature";
 
 // Lints one import as if it were in `entry` of hub/debugger/src, with the repository's real ESLint config.
-// Typed linting parses only files that exist, hence the entries; a parse error would hide every rule, so it throws.
+// The config is chosen by the file's path, hence the entries; a parse error would hide every rule, so it throws.
 const findRestrictedImports = async (entry: string, specifier: string): Promise<string[]> => {
-  const eslint = new ESLint({ cwd: ROOT });
   const filePath = path.join(ROOT, "hub/debugger/src", entry);
   const [result] = await eslint.lintText(`import "${specifier}";\n`, { filePath });
   const fatal = result?.messages.find((message) => message.fatal);
@@ -25,8 +32,7 @@ const findRestrictedImports = async (entry: string, specifier: string): Promise<
     .map((message) => message.message);
 };
 
-// The first lint builds a type-checked program, which takes longer than Vitest's default timeout
-describe("hub-debugger imports", { timeout: 60_000 }, () => {
+describe("hub-debugger imports", () => {
   it.each(["@micafox/hub-logpoints", "@micafox/hub-logpoints/schema", "@micafox/hub", "@micafox/sdk"])(
     "rejects %s",
     async (specifier) => {
@@ -55,7 +61,7 @@ describe("hub-debugger imports", { timeout: 60_000 }, () => {
   );
 });
 
-describe("hub-debugger web imports", { timeout: 60_000 }, () => {
+describe("hub-debugger web imports", () => {
   it.each([
     ["../server/index.js", "./web and ./schema never import server code"],
     ["../server/intake/index.js", "./web and ./schema never import server code"],
@@ -85,7 +91,7 @@ describe("hub-debugger web imports", { timeout: 60_000 }, () => {
   );
 });
 
-describe("hub-debugger schema imports", { timeout: 60_000 }, () => {
+describe("hub-debugger schema imports", () => {
   it.each([
     ["../server/index.js", "./web and ./schema never import server code"],
     ["../web/index.js", "it never imports ./web"],

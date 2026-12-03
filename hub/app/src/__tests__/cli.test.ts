@@ -5,6 +5,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import { runCli, USAGE } from "../cli.js";
 
+// A hub starts PGlite, which takes seconds on a busy machine: vi.waitFor's own 1 s would fail a test that is only slow
+const EVENT_TIMEOUT_MS = 8000;
+
 interface Fixture {
   proc: RunHubProcess;
   exits: number[];
@@ -82,15 +85,21 @@ describe("micafox-hub", () => {
   it("serves the hub until SIGTERM, then exits with 0, with start", async () => {
     const { proc, exits, stdout, signal } = createProcess();
     await runCli(["start"], proc);
-    await vi.waitFor(() => {
-      expect(stdout()).toContain("hub.started");
-    });
+    await vi.waitFor(
+      () => {
+        expect(stdout()).toContain("hub.started");
+      },
+      { timeout: EVENT_TIMEOUT_MS },
+    );
 
     signal("SIGTERM");
 
-    await vi.waitFor(() => {
-      expect(exits).toEqual([0]);
-    });
+    await vi.waitFor(
+      () => {
+        expect(exits).toEqual([0]);
+      },
+      { timeout: EVENT_TIMEOUT_MS },
+    );
   });
 
   it.each([[["reset"]], [["start", "--now"]]])("prints the usage and exits with 2 for %j", async (args) => {

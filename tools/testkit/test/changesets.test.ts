@@ -10,6 +10,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { E2E_TEST_TIMEOUT_MS } from "../src/processes.js";
+import { cleanEnv } from "./script-env/index.js";
 
 const ROOT = path.join(import.meta.dirname, "..", "..", "..");
 const SCRIPT = path.join(ROOT, ".github", "scripts", "check-changesets.sh");
@@ -17,10 +18,8 @@ const SYNC_SCRIPT = path.join(ROOT, ".github", "scripts", "sync-sdk-version.sh")
 const VERSION_FILE = "packages/sdk/src/connector/session/version.ts";
 // The developer's git config may sign commits or lack an identity; the fixture repository must not depend on it
 const GIT_ENV: NodeJS.ProcessEnv = {
-  ...process.env,
+  ...cleanEnv(),
   ...Object.fromEntries([
-    ["GIT_CONFIG_GLOBAL", "/dev/null"],
-    ["GIT_CONFIG_NOSYSTEM", "1"],
     ["GIT_AUTHOR_NAME", "Test"],
     ["GIT_AUTHOR_EMAIL", "test@example.com"],
     ["GIT_COMMITTER_NAME", "Test"],

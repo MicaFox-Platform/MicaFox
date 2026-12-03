@@ -5,7 +5,7 @@ import path from "node:path";
 import pino from "pino";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { addNote, createNotes, notesOf, ORG_A } from "../../../../../test/db/test-database.js";
+import { addNote, createNotes, notesOf, ORG_A, systemTimers } from "../../../../../test/db/test-database.js";
 import { captureLog } from "../../../../../test/server/log-capture.js";
 import type { LogCapture } from "../../../../../test/server/log-capture.js";
 import { APP_ROLE, createDatabase } from "../../index.js";
@@ -15,7 +15,14 @@ const opened: Database[] = [];
 const folders: string[] = [];
 
 const open = (url: string, log: LogCapture = captureLog()): Database => {
-  const db = createDatabase({ url, poolSize: 10, log: pino({}, log.stream), warnCollapsed: () => undefined });
+  const db = createDatabase({
+    url,
+    poolSize: 10,
+    writeQueueMaxBytes: 1_048_576,
+    timers: systemTimers,
+    log: pino({}, log.stream),
+    warnCollapsed: () => undefined,
+  });
   opened.push(db);
   return db;
 };

@@ -13,10 +13,17 @@ const IMPORT_RULES = new Set([
   "import-x/no-nodejs-modules",
 ]);
 
+// One ESLint for the file that runs only the import rules: they read an import's text, not its types, so no lint here
+// builds the type-checked program the rest of the config needs, which takes seconds
+const eslint = new ESLint({
+  cwd: ROOT,
+  ruleFilter: ({ ruleId }) => IMPORT_RULES.has(ruleId),
+  overrideConfig: { languageOptions: { parserOptions: { projectService: false, project: null } } },
+});
+
 // Lints one import as if it were in `file` of the repository, with its real ESLint config.
-// Typed linting parses only files that exist; a parse error would hide every rule, so it throws.
+// A parse error would hide every rule, so it throws.
 const findRestrictedImports = async (file: string, specifier: string): Promise<string[]> => {
-  const eslint = new ESLint({ cwd: ROOT });
   const [result] = await eslint.lintText(`import "${specifier}";\n`, { filePath: path.join(ROOT, file) });
   const fatal = result?.messages.find((message) => message.fatal);
   if (fatal) {
@@ -27,8 +34,7 @@ const findRestrictedImports = async (file: string, specifier: string): Promise<s
     .map((message) => message.message);
 };
 
-// The first lint builds a type-checked program, which takes longer than Vitest's default timeout
-describe("hub app imports", { timeout: 60_000 }, () => {
+describe("hub app imports", () => {
   it.each(["#ee", "#ee/web"])("allows %s in hub/app/src", async (specifier) => {
     const messages = await findRestrictedImports("hub/app/src/index.ts", specifier);
 
@@ -67,7 +73,7 @@ describe("hub app imports", { timeout: 60_000 }, () => {
   });
 });
 
-describe("hub app web imports", { timeout: 60_000 }, () => {
+describe("hub app web imports", () => {
   it.each([
     ["#ee", "#ee is the server extension"],
     ["../index.js", "the files above it are the app's server code"],
@@ -92,7 +98,7 @@ describe("hub app web imports", { timeout: 60_000 }, () => {
   );
 });
 
-describe("imports of the hub app", { timeout: 60_000 }, () => {
+describe("imports of the hub app", () => {
   it.each([
     ["sandbox/frameworks/fastify/src/index.ts", "@micafox/hub"],
     ["sandbox/frameworks/fastify/src/index.ts", "@micafox/hub/cli"],
@@ -115,7 +121,7 @@ describe("imports of the hub app", { timeout: 60_000 }, () => {
   });
 });
 
-describe("ee/ outside the hub app", { timeout: 60_000 }, () => {
+describe("ee/ outside the hub app", () => {
   it.each([
     ["packages/sdk/src/index.ts", "#ee"],
     ["packages/sdk/src/index.ts", "@micafox/hub-ee"],
@@ -128,7 +134,7 @@ describe("ee/ outside the hub app", { timeout: 60_000 }, () => {
   });
 });
 
-describe("product code and the sandbox", { timeout: 60_000 }, () => {
+describe("product code and the sandbox", () => {
   it.each([
     ["packages/sdk/src/index.ts", "@micafox/example-fastify"],
     ["hub/core/src/server/index.ts", "@micafox/example-formats"],
@@ -155,7 +161,7 @@ describe("product code and the sandbox", { timeout: 60_000 }, () => {
 });
 
 // Tests and configs of a folder follow its rule too, not only its sources
-describe("whole folders", { timeout: 60_000 }, () => {
+describe("whole folders", () => {
   it.each([
     ["packages/sdk/test/docs/connector.test.ts", "@micafox/hub-core", "packages/ never imports hub/"],
     ["packages/sdk/test/docs/connector.test.ts", "@micafox/example-fastify", "Product code never imports sandbox/"],
@@ -168,7 +174,7 @@ describe("whole folders", { timeout: 60_000 }, () => {
   });
 });
 
-// ee/ has no file yet, and typed linting parses only files that exist: the resolved config shows its rows
+// ee/ has no file yet: the resolved config shows the rows its files will get
 describe("the ee/ rows, ready for ee/hub", () => {
   type Rules = Record<string, [number, { patterns?: Array<{ regex: string }> }?]>;
 

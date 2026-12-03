@@ -11,9 +11,17 @@ const { version } = JSON.parse(readFileSync(new URL("package.json", import.meta.
 
 export default mergeConfig(
   createVitestConfig({ sourceCondition: "@micafox/source", conditions: conditionsOf(build) }),
+  // A process that has run PGlite keeps about 1 GB, which it never gives back, so the projects that run it share two
+  // workers, in a group of their own after the other projects (Vitest runs projects with other maxWorkers apart)
   defineProject({
     define: buildDefines(build, version),
-    // A hub on pglite:memory boots PGlite, about 3 s on a CI runner next to other test files
-    test: { exclude: ["test/e2e/build/**"], testTimeout: 20_000, hookTimeout: 20_000 },
+    // A hub on pglite:memory boots PGlite: the slowest tests take about 2 s on a laptop and twice that on CI
+    test: {
+      exclude: ["test/e2e/build/**"],
+      maxWorkers: 2,
+      sequence: { groupOrder: 1 },
+      testTimeout: 10_000,
+      hookTimeout: 10_000,
+    },
   }),
 );

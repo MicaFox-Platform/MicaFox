@@ -2,7 +2,7 @@ import { sql } from "kysely";
 import pino from "pino";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { isOnPostgres, openTestDatabase } from "../../../../test/db/test-database.js";
+import { isOnPostgres, openTestDatabase, systemTimers } from "../../../../test/db/test-database.js";
 import type { TestDatabase } from "../../../../test/db/test-database.js";
 import type { Timers } from "../../observability/index.js";
 import { connectDatabase, DatabaseRoleError, isUnreachable, ProbeTimeoutError, retryDelayMs } from "../connect.js";
@@ -176,6 +176,8 @@ describe("connect on PGlite", () => {
     const db = createDatabase({
       url: "pglite:memory",
       poolSize: 1,
+      writeQueueMaxBytes: 1_048_576,
+      timers: systemTimers,
       log: pino({ level: "silent" }),
       warnCollapsed: () => undefined,
     });
@@ -231,7 +233,14 @@ describe.runIf(isOnPostgres)("connect on Postgres", () => {
   });
 
   const connectTo = async (url: string): Promise<void> => {
-    const db = createDatabase({ url, poolSize: 1, log: pino({ level: "silent" }), warnCollapsed: () => undefined });
+    const db = createDatabase({
+      url,
+      poolSize: 1,
+      writeQueueMaxBytes: 1_048_576,
+      timers: systemTimers,
+      log: pino({ level: "silent" }),
+      warnCollapsed: () => undefined,
+    });
     try {
       await connect(db, { timers, warnCollapsed: () => undefined }, new AbortController().signal);
     } finally {
