@@ -7,19 +7,15 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { cleanEnv } from "./script-env/index.js";
+
 const ROOT = path.join(import.meta.dirname, "..", "..", "..");
 const SCRIPT = path.join(ROOT, ".github", "scripts", "check-packs.sh");
 // pnpm pack, publint and Are the Types Wrong run once per package
 const PACK_TEST_TIMEOUT_MS = 60_000;
 const SOURCE_CONDITION = "@micafox/source";
 // The developer's git config must not matter: the script only needs the repository's root
-const GIT_ENV: NodeJS.ProcessEnv = {
-  ...process.env,
-  ...Object.fromEntries([
-    ["GIT_CONFIG_GLOBAL", "/dev/null"],
-    ["GIT_CONFIG_NOSYSTEM", "1"],
-  ]),
-};
+const GIT_ENV: NodeJS.ProcessEnv = cleanEnv();
 
 interface Manifest {
   readonly name: string;

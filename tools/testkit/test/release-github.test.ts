@@ -8,17 +8,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { cleanEnv } from "./script-env/index.js";
+
 const ROOT = path.join(import.meta.dirname, "..", "..", "..");
 const SCRIPT = path.join(ROOT, ".github", "scripts", "release-github.sh");
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 // The developer's git config must not matter: the script only needs the repository's root
-const GIT_ENV: NodeJS.ProcessEnv = {
-  ...process.env,
-  ...Object.fromEntries([
-    ["GIT_CONFIG_GLOBAL", "/dev/null"],
-    ["GIT_CONFIG_NOSYSTEM", "1"],
-  ]),
-};
+const GIT_ENV: NodeJS.ProcessEnv = cleanEnv();
 // A commit needs an author, which the cleared git config no longer gives
 const COMMIT_ENV: NodeJS.ProcessEnv = {
   ...GIT_ENV,

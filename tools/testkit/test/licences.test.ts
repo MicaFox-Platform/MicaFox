@@ -7,6 +7,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { cleanEnv } from "./script-env/index.js";
+
 const ROOT = path.join(import.meta.dirname, "..", "..", "..");
 const SCRIPT = path.join(ROOT, ".github", "scripts", "check-licences.sh");
 
@@ -49,12 +51,10 @@ const run = (): SpawnSyncReturns<string> =>
   spawnSync("bash", [SCRIPT], {
     cwd: repo,
     env: {
-      ...process.env,
+      ...cleanEnv(),
       ...Object.fromEntries([
         ["PATH", [path.join(state, "bin"), process.env.PATH].join(path.delimiter)],
         ["STATE", state],
-        ["GIT_CONFIG_GLOBAL", "/dev/null"],
-        ["GIT_CONFIG_NOSYSTEM", "1"],
       ]),
     },
     encoding: "utf8",
