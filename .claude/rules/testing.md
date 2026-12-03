@@ -26,6 +26,37 @@ floor, not the goal: a line that runs without an assertion about its result is n
   in the PR hand-over. Never cover it with a hollow test.
 - Before finishing, ask of each test: would it fail if the code under test returned a wrong value? If not, fix it.
 
+## At what level
+
+A case is proven once, at the lowest level that can prove it; a level above adds only what it alone can show.
+
+- Logic (a calculation, a parse, a state, a decision) is a unit test of its pure module, with no database, server or
+  process. A route or a job then gets one test that its logic is wired in, not every case again.
+- What Postgres decides (SQL, row-level security, constraints, `ON CONFLICT`, two requests racing) runs on a real
+  database: PGlite in `pnpm verify`, Postgres 15 and 18 in CI. Never mock the database or Kysely: a mock of SQL passes
+  whatever the SQL says.
+- An HTTP contract, such as a 400 on a bad body, runs on the file's shared hub: the hub's own error format is part of
+  it, and a request there costs milliseconds.
+- A real process only where the process is the behavior: a script's output and exit code, the built hub, the SDK in
+  an app. A program the script under test calls may be a fake on the `PATH`, such as `gh`, unless what it does is
+  what the test checks: `check-packs.sh` checks what `pnpm pack` packs, so it runs the real one.
+
+## Setup and determinism
+
+- What is expensive to start, a database, a hub or an ESLint, starts once per file and is reset between tests
+  (`openSharedTestDatabase`, a hub per file). A test starts its own only when it tests the start itself: migrations,
+  the seed, a readiness step, a stop.
+- A test gives the same result on any machine, alone or with others, on CI or not:
+  - no real time: a manual clock, or an event awaited with `waitForEvent` (8 s, under the test's 10 s), never
+    `vi.waitFor` with its 1 s default on real work;
+  - no assertion on data the test did not make, such as rows a seed adds with random ids;
+  - a script or git that a `tools/testkit` test runs gets `cleanEnv()`, never `process.env`, so a shell's Corepack or
+    git config cannot reach it;
+  - a port comes from listening on port 0 and is kept. Only a hub outside test mode, which must be told its public
+    URL before it binds, gets a port freed just before its start.
+- A test that fails sometimes on working code is a bug: fix its cause, never rerun until green or raise a timeout
+  to hide it.
+
 ## Where tests live
 
 A folder lists only the code it runs; its tests sit one level down, in its own `__tests__/` (`pnpm lint`).
@@ -53,8 +84,8 @@ A folder lists only the code it runs; its tests sit one level down, in its own `
 - Arrange, act, assert, separated by blank lines; act and assert are usually one line each. (Testing BP 1.2)
 - Data lives in the test: realistic, with only the fields that affect the result; a small factory with overrides
   when it repeats. No shared mutable fixtures. (Testing BP 1.6, 1.9, 2.7)
-- Mock only at boundaries: transport, time, `node:inspector`. Never mock the module under test. Fake timers, never
-  real waits. (Testing BP 1.5)
+- Mock only at boundaries: transport, time, `node:inspector`, a program a script calls. Never mock the module under
+  test. Fake timers, never real waits. (Testing BP 1.5)
 - Assert the outcome (returned value, emitted message, state, log), not that a function was called.
 - Expect errors, do not catch them: `await expect(run()).rejects.toThrow(BreakpointError)`. (Testing BP 1.10)
 - Snapshots only inline and only a few lines long. (Testing BP 1.8)
