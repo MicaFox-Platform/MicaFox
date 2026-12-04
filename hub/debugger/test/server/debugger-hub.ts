@@ -1,11 +1,12 @@
 import { createHub } from "@micafox/hub-core";
-import type { Feature, FeatureAccess, FeatureEvent, Hub, HubOptions } from "@micafox/hub-core";
+import type { Hub, HubOptions } from "@micafox/hub-core";
 import { sql } from "kysely";
 import type { QueryResult, RawBuilder, Transaction } from "kysely";
 import { Writable } from "node:stream";
 import { afterAll, inject } from "vitest";
 
-import { debuggerFeature } from "../../src/server/index.js";
+import { recordedFeature } from "./recorded-feature.js";
+import type { Published } from "./recorded-feature.js";
 
 /** Who the tests act as: the seeded owner and a member of the seeded organization, and the owner of another one. */
 export type UserName = "owner" | "member" | "stranger";
@@ -16,14 +17,11 @@ export interface Reply {
   body: Record<string, unknown>;
 }
 
-/** An event the debugger published, with the organization it published it in. */
-export interface Published extends FeatureEvent {
-  orgId: string;
-}
-
 /** A hub in test mode that runs the debugger, with what a test needs to drive it and look inside. */
 export interface DebuggerHub {
   hub: Hub;
+  /** Where the hub listens. */
+  url: string;
   /** The seeded organization and its environment, and another organization and its environment. */
   orgId: string;
   environmentId: string;
@@ -72,27 +70,6 @@ const TEST_MODE_LINES = [
 
 const envOf = (lines: readonly string[]): Record<string, string> =>
   Object.fromEntries(lines.map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
-
-// The debugger as the hub runs it, with what it asks of the hub recorded on the way through
-const recordedFeature = (record: Pick<DebuggerHub, "published" | "resends">): Feature => ({
-  ...debuggerFeature,
-  server: async (app, access) => {
-    const recording: FeatureAccess = {
-      ...access,
-      publish: (context, event) => {
-        access.publish(context, event);
-        record.published.push({ ...event, orgId: context.membership.orgId });
-      },
-      sdk: {
-        resend: async (environmentId, module) => {
-          record.resends.push([environmentId, module]);
-          await access.sdk.resend(environmentId, module);
-        },
-      },
-    };
-    await debuggerFeature.server(app, recording);
-  },
-});
 
 // A log that is thrown away; the hub's lines are not what these tests check
 const discard = (): Writable =>
@@ -232,6 +209,7 @@ const startResettable = async (): Promise<Resettable> => {
   const send = createSend(running.url);
   const debuggerHub: DebuggerHub = {
     hub,
+    url: running.url,
     orgId: seeded.orgId,
     environmentId: seeded.environmentId,
     strangerOrgId: seeded.strangerOrgId,

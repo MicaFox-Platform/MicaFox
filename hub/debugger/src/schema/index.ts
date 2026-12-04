@@ -126,3 +126,59 @@ export const breakpointReply = Type.Object({
 
 /** A breakpoint as the API answers it. */
 export type BreakpointReply = Static<typeof breakpointReply>;
+
+/** The statuses of the SDK protocol, which the hub counts by name; any other text is `unknown`. */
+export const KNOWN_STATUSES = ["pending", "active", "rateLimited", "expired", "error"] as const;
+
+/** A status the SDK protocol knows. */
+export type KnownStatus = (typeof KNOWN_STATUSES)[number];
+
+/** The longest `message` of a status the hub keeps; a longer one is cut. */
+export const MAX_STATUS_MESSAGE_LENGTH = 1024;
+
+/**
+ * What the intake checks of a `breakpointStatus` from the SDK. `status` is free text: a later SDK may report one this
+ * hub does not know, which is kept and shown as `unknown`.
+ */
+export const breakpointStatusMessage = Type.Object({
+  type: Type.Literal("breakpointStatus"),
+  breakpointId: Type.String({ maxLength: 80 }),
+  status: Type.String({ minLength: 1, maxLength: 64 }),
+  message: Type.Optional(Type.String()),
+});
+
+/** A `breakpointStatus` that passed its schema. */
+export type BreakpointStatusMessage = Static<typeof breakpointStatusMessage>;
+
+const statusName = Type.Union([
+  Type.Literal("pending"),
+  Type.Literal("active"),
+  Type.Literal("rateLimited"),
+  Type.Literal("expired"),
+  Type.Literal("error"),
+  Type.Literal("unknown"),
+  Type.Literal("noAnswer"),
+]);
+
+/** What a status of an instance is shown as: a known one, `unknown`, or `noAnswer`. */
+export type StatusName = Static<typeof statusName>;
+
+export const statusesQuery = Type.Object({ ...pageQueryProperties });
+
+/** What `GET …/breakpoints/{breakpointId}/statuses` is asked. */
+export type StatusesRequest = Static<typeof statusesQuery>;
+
+export const statusReply = Type.Object({
+  instanceId: Type.String(),
+  online: Type.Boolean(),
+  status: statusName,
+  message: Type.Optional(Type.String()),
+  current: Type.Boolean(),
+  updatedAt: Type.String({ format: "date-time" }),
+});
+
+/** The status of one instance as the API answers it. */
+export type StatusReply = Static<typeof statusReply>;
+
+/** The summary of a breakpoint's statuses: how many online matching instances are in each. */
+export type InstanceCounts = BreakpointReply["instances"];

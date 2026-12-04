@@ -8,7 +8,7 @@ import { createFeatureRegistry, createGate, defineExtension } from "../../src/se
 import type { Gate, ProtocolModule } from "../../src/server/feature/index.js";
 import { addSdkEndpoint } from "../../src/server/sdk-endpoint/index.js";
 import type { SdkEndpoint, SdkEndpointOptions } from "../../src/server/sdk-endpoint/index.js";
-import { emptyFeature, paidFeature, protocolModule } from "../feature/fixtures.js";
+import { emptyFeature, paidFeature, protocolModule, runningModule } from "../feature/fixtures.js";
 import { createTestApp } from "../server/app.js";
 import type { LogCapture } from "../server/log-capture.js";
 import { createManualClock } from "../server/manual-clock.js";
@@ -88,7 +88,9 @@ const createFakeAccess = (keys: Map<string, KeyScope>, database: EndpointApp["da
 const createTestGate = (now: () => number, modules: readonly ProtocolModule[]): Gate =>
   createGate(
     createFeatureRegistry(
-      modules.map((module) => emptyFeature(module.module, { protocol: module })),
+      modules.map((module) =>
+        emptyFeature(module.module, { protocol: { module: module.module, create: () => module } }),
+      ),
       defineExtension({ features: [paidFeature("profiler", { protocol: protocolModule("profiler") })] }),
     ),
     createEntitlements({ sources: [], now }),
@@ -115,7 +117,7 @@ const noteIn = (usedKeys: string[]): SdkEndpointOptions["keyUses"] => ({
 export const openEndpointApp = async (
   settings: Partial<SdkEndpointOptions["settings"]> = {},
   gate?: Gate,
-  modules: readonly ProtocolModule[] = [protocolModule("debugger")],
+  modules: readonly ProtocolModule[] = [runningModule("debugger")],
 ): Promise<EndpointApp> => {
   const { app, log } = createTestApp();
   const manual = createManualClock();

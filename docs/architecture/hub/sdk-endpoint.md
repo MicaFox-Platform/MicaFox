@@ -89,7 +89,8 @@ hub/core/src/server/sdk-endpoint/
 4. It answers `welcome` at once with the modules of `hello` that a registered feature serves, without extension
    modules the organization is not entitled to.
 5. It registers the session: instance, organization, project, environment, key and modules, with the rest of
-   `hello`, and [keeps the instance](#keeping-instances). An open session with the same `instanceId` in the same
+   `hello`, and [keeps the instance](#keeping-instances). A feature sees the instance, its organization, project and
+   environment, and the `service` and `labels` of its `hello`. An open session with the same `instanceId` in the same
    environment is closed with 1001; an `instanceId` from another environment never replaces one. An `instanceId`
    longer than 64 characters makes the `hello` invalid.
 6. For each agreed module it sends what the feature's `state(session)` returns, such as the full breakpoint list.
@@ -147,8 +148,10 @@ hub/core/src/server/sdk-endpoint/
 4. `GET /api/v1/environments/{environmentId}/instances` (any member; `instance.read`) lists them with `online` and
    every `hello` field ([HTTP API](../../api/hub/http.md#instances)). `instance.connected`, once the row is
    written, and `instance.disconnected`, once the session has closed and the write of its last seen time has
-   settled, keep the screens live; their `data` is `{ environmentId, instanceId }`. Features read instances through hub-core and keep
-   their own per-instance data. Why:
+   settled, keep the screens live; their `data` is `{ environmentId, instanceId }`. Features read instances through hub-core, as
+   `instances.online(environmentId)` of their [protocol access](features.md#server-part), which lists the instances
+   this replica holds a session for with their service, labels and agreed modules, and keep their own per-instance
+   data. Why:
    [ADR 0036](../../adr/hub/sdk-endpoint/0036-keep-connected-instances-in-hub-core.md).
 
 ### Keeping a session alive

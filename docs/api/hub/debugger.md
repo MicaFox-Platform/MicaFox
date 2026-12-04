@@ -48,7 +48,8 @@ A breakpoint on a line of the repository, set in every instance of its environme
 - `revision` — grows on every change a person makes; send it back to detect a concurrent change.
 - `createdBy` — the member who set it; `name` is missing once they left the organization.
 - `instances` — online instances that run the debugger and match the target, by their last status;
-  `noAnswer` counts those with no status 10 s after the hub sent them the breakpoint.
+  `noAnswer` counts those with no status 10 s after the hub sent them the breakpoint. With several replicas, each
+  counts the instances whose sessions it holds.
 
 ### Breakpoints
 
@@ -73,11 +74,15 @@ A breakpoint on a line of the repository, set in every instance of its environme
 
 `GET /api/v1/debugger/breakpoints/{breakpointId}/statuses` — a page of
 `{ instanceId, online, status, message?, current, updatedAt }`, one per instance that answered, plus
-`status: "noAnswer"` for matching online instances that did not.
+`status: "noAnswer"` for matching online instances that did not, ordered by `instanceId`; `?limit=` and `?cursor=`
+page it. `online` is whether the replica that answers holds the instance's session. A breakpoint lists the 2000
+instances that answered most recently.
 
 - `status` — `pending`, `active`, `rateLimited`, `expired`, `error`
-  ([`BreakpointStatus`](../protocol.md#breakpointstatus)), `unknown` for one the hub does not know, or `noAnswer`.
-- `message` — the reason of an `error`.
+  ([`BreakpointStatus`](../protocol.md#breakpointstatus)), `unknown` for one the hub does not know, or `noAnswer`,
+  which an instance gets 10 s after its list was sent without a status for the current generation; its `updatedAt`
+  is when the list was sent.
+- `message` — the reason of an `error`, at most 1024 characters.
 - `current` — `false` when the status is about an earlier placement of the breakpoint, before its `file`, `line` or
   `limits` changed.
 

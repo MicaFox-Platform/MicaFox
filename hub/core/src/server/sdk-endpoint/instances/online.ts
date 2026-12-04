@@ -3,6 +3,10 @@ export interface OnlineInstance {
   orgId: string;
   environmentId: string;
   instanceId: string;
+  /** What a feature may match a target against: the `hello`'s `service` and `labels`, and the modules agreed on. */
+  service: string | undefined;
+  labels: Readonly<Record<string, string>>;
+  modules: readonly string[];
 }
 
 /**
@@ -45,6 +49,11 @@ export class OnlineInstances {
   /** The `instanceId` of every online instance of an environment. */
   idsOf(environmentId: string): string[] {
     return [...(this.byEnvironment.get(environmentId)?.keys() ?? [])];
+  }
+
+  /** The online instances of an environment, in no order. */
+  ofEnvironment(environmentId: string): OnlineInstance[] {
+    return [...(this.byEnvironment.get(environmentId)?.values() ?? [])];
   }
 
   /** Every online instance of this replica. */

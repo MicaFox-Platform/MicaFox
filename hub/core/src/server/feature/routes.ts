@@ -20,6 +20,8 @@ export interface FeatureRoutesOptions {
   bus: EventBus;
   /** The hub's clock in milliseconds. */
   now: () => number;
+  /** The `api` of each feature's running protocol module, by feature name. */
+  protocolApis: ReadonlyMap<string, unknown>;
 }
 
 // 403 `entitlement-required` when the organization lacks the feature's entitlement; core features never get here
@@ -82,6 +84,7 @@ const createAccess = (options: FeatureRoutesOptions, feature: string, isGated: b
     memberNames: async (db, context, userIds) => await readMemberNames(db, context.membership.orgId, userIds),
     now: options.now,
     sdk: options.sdk,
+    protocolApi: options.protocolApis.get(feature),
   };
 };
 

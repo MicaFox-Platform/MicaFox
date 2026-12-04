@@ -36,6 +36,7 @@ export const createRecordingInstances = (): RecordingInstances => {
       recording.calls.deleteStale += 1;
       await Promise.resolve();
     },
+    online: () => [],
     addRoutes: () => undefined,
     idle: async () => {
       recording.calls.idle += 1;

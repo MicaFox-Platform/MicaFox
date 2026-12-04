@@ -10,8 +10,8 @@ import { connect, CORE_MIGRATIONS, createDatabase, migrate } from "../db/index.j
 import type { Database, MigrationPackage } from "../db/index.js";
 import { createEvents } from "../events/index.js";
 import type { Events } from "../events/index.js";
-import { createFeatureRegistry, createGate } from "../feature/index.js";
-import type { Extension, Feature, FeatureRegistry, Gate, SdkApi } from "../feature/index.js";
+import { createFeatureRegistry, createGate, createProtocols } from "../feature/index.js";
+import type { Extension, Feature, FeatureRegistry, Gate, Protocols, SdkApi } from "../feature/index.js";
 import { createJobs } from "../jobs/index.js";
 import type { Jobs } from "../jobs/index.js";
 import type { HubLogger } from "../observability/index.js";
@@ -233,6 +233,37 @@ export const addJobs = (
   return jobs;
 };
 
+/**
+ * Creates the features' protocol modules, and adds the stop hook that stops them: it runs after the sessions have
+ * closed and before the write queue is written, so what a module still holds reaches the queue.
+ */
+export const addProtocols = (
+  parts: {
+    featureParts: FeatureParts;
+    db: Database;
+    events: Events;
+    sdk: SdkApi;
+    instances: Instances;
+    logger: HubLogger;
+    clock: Clock;
+  },
+  addStopHook: (name: string, run: () => Promise<void>, options?: { phase?: StopHook["phase"] }) => void,
+): Protocols => {
+  const protocols = createProtocols({
+    registry: parts.featureParts.registry,
+    db: parts.db,
+    bus: parts.events.bus,
+    sdk: parts.sdk,
+    now: parts.clock.now,
+    timers: parts.clock,
+    log: parts.logger.log,
+    warnCollapsed: parts.logger.warnCollapsed,
+    online: parts.instances.online,
+  });
+  addStopHook("protocols", protocols.stop);
+  return protocols;
+};
+
 // Where a connection without a key goes: the seeded key's scope, until that key is revoked. A revoke closes the key's
 // sessions, which must not come back without a key.
 const createKeyless = (parts: {
@@ -260,6 +291,7 @@ export const addSdk = (
     keyUses: KeyUses;
     instances: Instances;
     featureParts: FeatureParts;
+    protocols: Protocols;
     events: Events;
     logger: HubLogger;
     clock: Clock;
@@ -272,7 +304,7 @@ export const addSdk = (
     access: parts.access,
     keyUses: parts.keyUses,
     gate: parts.featureParts.gate,
-    modules: parts.featureParts.registry.modules.map(({ part }) => part),
+    modules: parts.protocols.modules,
     bus: parts.events.bus,
     instances: parts.instances,
     log: parts.logger.log,

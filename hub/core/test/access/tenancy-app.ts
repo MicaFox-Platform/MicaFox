@@ -118,10 +118,22 @@ const createTestInstances = (db: Database, events: Events, app: HubApp): Instanc
     },
   });
 
+// The clock the routes read, and the `api` of the running protocol modules, none unless a test gives them
+const routesDefaults = (options: TenancyOptions) => ({
+  now: Date.now,
+  protocolApis: options.protocolApis ?? new Map<string, unknown>(),
+});
+
+/** What a test sets of the app: the features, the extension, and the `api` their protocol modules offer the routes. */
+export interface TenancyOptions {
+  publicUrl?: string;
+  features?: readonly Feature[];
+  extension?: Extension;
+  protocolApis?: ReadonlyMap<string, unknown>;
+}
+
 /** Opens the test database, migrates it, adds the two organizations and the access plugin to an app. */
-export const openTenancyApp = async (
-  options: { publicUrl?: string; features?: readonly Feature[]; extension?: Extension } = {},
-): Promise<TenancyApp> => {
+export const openTenancyApp = async (options: TenancyOptions = {}): Promise<TenancyApp> => {
   const test = await openDatabaseWithOrganizations();
   const { app, log } = createTestApp();
   const registry = createFeatureRegistry(options.features ?? [], options.extension);
@@ -138,7 +150,7 @@ export const openTenancyApp = async (
     entitlements,
     addFeatureRoutes: (scope, authorization) => {
       instances.addRoutes(scope, authorization);
-      addFeatureRoutes(scope, { registry, authorization, gate, sdk, bus: events.bus, now: Date.now });
+      addFeatureRoutes(scope, { registry, authorization, gate, sdk, bus: events.bus, ...routesDefaults(options) });
     },
     publicUrl: () => options.publicUrl ?? "https://hub.example.com",
   });

@@ -1,4 +1,4 @@
-import type { Extension, Feature, FeatureJob, ProtocolModule, RetentionPolicy } from "./contract.js";
+import type { Extension, Feature, FeatureJob, ProtocolDefinition, RetentionPolicy } from "./contract.js";
 import type { MigrationPackage } from "../db/index.js";
 
 /** A part of a feature with the feature it belongs to and the entitlement that gates it, if any. */
@@ -16,7 +16,7 @@ export interface FeatureRegistry {
   migrations: readonly MigrationPackage[];
   jobs: ReadonlyArray<Registered<FeatureJob>>;
   retention: ReadonlyArray<Registered<RetentionPolicy>>;
-  modules: ReadonlyArray<Registered<ProtocolModule>>;
+  modules: ReadonlyArray<Registered<ProtocolDefinition>>;
 }
 
 /** Features or the extension broke a rule of the contract; holds every problem, naming the parts in conflict. */

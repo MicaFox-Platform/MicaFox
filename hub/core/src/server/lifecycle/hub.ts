@@ -4,12 +4,13 @@ import { registerHealth } from "./health.js";
 import type { Phase } from "./health.js";
 import { runReadinessSteps } from "./readiness.js";
 import type { ReadinessStep } from "./readiness.js";
-import { createShutdown } from "./shutdown.js";
+import { createStop } from "./shutdown.js";
 import type { Clock, StopHook, StopResult } from "./shutdown.js";
 import type { FeatureParts } from "./startup.js";
 import {
   addEvents,
   addJobs,
+  addProtocols,
   addSdk,
   createFeatureParts,
   createPublicUrl,
@@ -28,7 +29,7 @@ import { loadSettings, readSecretFile, summarizeSettings } from "../config/index
 import type { Database } from "../db/index.js";
 import type { Events } from "../events/index.js";
 import { addFeatureRoutes } from "../feature/index.js";
-import type { Extension, Feature, FeatureRegistry, Gate, SdkApi } from "../feature/index.js";
+import type { Extension, Feature, FeatureRegistry, Gate, Protocols, SdkApi } from "../feature/index.js";
 import type { Jobs } from "../jobs/index.js";
 import { createLogger } from "../observability/index.js";
 import type { HubLogger } from "../observability/index.js";
@@ -158,35 +159,6 @@ const createRegistry = (
   };
 };
 
-// One stop however often it is called; a second call returns the first one's result
-const createStop = (parts: {
-  app: HubApp;
-  hooks: () => readonly StopHook[];
-  db: Database;
-  logger: HubLogger;
-  clock: Clock;
-  beginStop: () => void;
-}): Hub["stop"] => {
-  const { app, hooks, db, logger, clock } = parts;
-  // The write queue is written after every hook, whoever added it, so rows they queue while stopping are written too
-  const closeDatabase = async (): Promise<void> => {
-    await db.writer.stop();
-    await db.close();
-  };
-  const runShutdown = createShutdown({ app, hooks, closeDatabase, log: logger.log, clock });
-  let stopping: Promise<StopResult> | undefined;
-  return () => {
-    stopping ??= (async () => {
-      parts.beginStop();
-      const result = await runShutdown();
-      parts.logger.log.info({ clean: result.clean }, "hub.stopped");
-      parts.logger.flush();
-      return result;
-    })();
-    return stopping;
-  };
-};
-
 const appSettingsOf = (settings: Settings): Pick<AppOptions, "trustProxy" | "publicUrl"> => ({
   trustProxy: settings.trustProxy,
   publicUrl: settings.publicUrl,
@@ -205,6 +177,7 @@ const accessOptionsOf = (parts: {
   events: Events;
   sdk: SdkApi;
   instances: Instances;
+  protocols: Protocols;
 }): AccessOptions => ({
   db: parts.db,
   events: parts.events,
@@ -220,6 +193,7 @@ const accessOptionsOf = (parts: {
       sdk: parts.sdk,
       bus: parts.events.bus,
       now: parts.clock.now,
+      protocolApis: parts.protocols.apis,
     });
   },
   publicUrl: parts.publicUrl,
@@ -250,6 +224,66 @@ const createBecomeReady =
     });
   };
 
+/** What the services that use the features' parts are built from. */
+interface ServicesParts {
+  app: HubApp;
+  settings: Settings;
+  db: Database;
+  events: Events;
+  logger: HubLogger;
+  clock: Clock;
+  options: HubOptions;
+  publicUrl: ReturnType<typeof createPublicUrl>;
+  featureParts: FeatureParts;
+  lifecycle: ReturnType<typeof createRegistry>;
+  testSeed: () => TestSeed | undefined;
+}
+
+// The access, the SDK endpoint with the features' protocol modules, and the jobs; the jobs start once the hub is ready
+const addServices = (parts: ServicesParts): Jobs => {
+  const { app, settings, db, events, logger, clock, featureParts, lifecycle } = parts;
+  const keyUses = createKeyUses({ db, now: clock.now });
+  const sdk = createSdkResend({ db, bus: events.bus, log: logger.log });
+  const instances = createInstances({ db, bus: events.bus, now: clock.now, warnCollapsed: logger.warnCollapsed });
+  const jobs = addJobs(
+    { settings, db, featureParts, keyUses, instances, sdk, log: logger.log, clock },
+    lifecycle.addStopHook,
+  );
+  const protocols = addProtocols({ featureParts, db, events, sdk, instances, logger, clock }, lifecycle.addStopHook);
+  registerHealth(app, lifecycle.getPhase);
+  const access = addAccess(
+    app,
+    accessOptionsOf({
+      db,
+      options: parts.options,
+      clock,
+      publicUrl: parts.publicUrl.get,
+      featureParts,
+      events,
+      sdk,
+      instances,
+      protocols,
+    }),
+  );
+  addSdk(
+    {
+      app,
+      settings,
+      access,
+      keyUses,
+      instances,
+      featureParts,
+      protocols,
+      events,
+      logger,
+      clock,
+      testSeed: parts.testSeed,
+    },
+    lifecycle.addStopHook,
+  );
+  return jobs;
+};
+
 /** Checks every setting and builds the hub; throws a `ConfigError` with all problems when any is not valid. */
 export const createHub = (options: HubOptions): Hub => {
   const settings = loadSettings({ env: options.env, readFile: options.readFile ?? readSecretFile });
@@ -267,22 +301,19 @@ export const createHub = (options: HubOptions): Hub => {
   steps.push(...owner.steps);
   const lifecycle = createRegistry(steps);
   const events = addEvents({ log: logger.log, clock }, lifecycle.addStopHook);
-  const keyUses = createKeyUses({ db, now: clock.now });
-  const sdk = createSdkResend({ db, bus: events.bus, log: logger.log });
-  const instances = createInstances({ db, bus: events.bus, now: clock.now, warnCollapsed: logger.warnCollapsed });
-  const jobs = addJobs(
-    { settings, db, featureParts, keyUses, instances, sdk, log: logger.log, clock },
-    lifecycle.addStopHook,
-  );
-  registerHealth(app, lifecycle.getPhase);
-  const access = addAccess(
+  const jobs = addServices({
     app,
-    accessOptionsOf({ db, options, clock, publicUrl: publicUrl.get, featureParts, events, sdk, instances }),
-  );
-  addSdk(
-    { app, settings, access, keyUses, instances, featureParts, events, logger, clock, testSeed: owner.testSeed },
-    lifecycle.addStopHook,
-  );
+    settings,
+    db,
+    events,
+    logger,
+    clock,
+    options,
+    publicUrl,
+    featureParts,
+    lifecycle,
+    testSeed: owner.testSeed,
+  });
 
   const becomeReady = createBecomeReady({ lifecycle, jobs, logger, options, settings, testSeed: owner.testSeed });
   const start = createStart({ app, settings, publicUrl, sealSteps: lifecycle.sealSteps, becomeReady });

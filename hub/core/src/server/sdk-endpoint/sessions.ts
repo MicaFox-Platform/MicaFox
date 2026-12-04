@@ -36,6 +36,9 @@ export interface Connection {
 /** What a `hello` that is accepted makes of a connection. */
 export interface Registration {
   instanceId: string;
+  /** The `service` and `labels` of the `hello`. */
+  service: string | undefined;
+  labels: Readonly<Record<string, string>>;
   /** The modules of `welcome`. */
   modules: readonly string[];
   version: number;
@@ -153,7 +156,14 @@ export class SdkSessions {
     entry.modules = new Set(registration.modules);
     entry.version = registration.version;
     const { orgId, projectId, environmentId } = entry.key;
-    entry.session = { orgId, projectId, environmentId, instanceId };
+    entry.session = {
+      orgId,
+      projectId,
+      environmentId,
+      instanceId,
+      service: registration.service,
+      labels: registration.labels,
+    };
     this.byInstance.set(slot, entry);
     this.addToEnvironment(entry);
     return true;

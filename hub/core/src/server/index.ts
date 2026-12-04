@@ -15,6 +15,10 @@ export type {
   FeatureRegistry,
   FeatureRoutes,
   Gate,
+  OnlineInstanceView,
+  ProtocolAccess,
+  ProtocolDefinition,
+  ProtocolEvent,
   ProtocolModule,
   Registered,
   RetentionPolicy,
@@ -22,6 +26,7 @@ export type {
   SdkSession,
 } from "./feature/index.js";
 export type { EntitlementSource, OrgContext } from "./access/index.js";
+export type { HubEvent } from "./events/index.js";
 export { HttpProblem } from "./app/index.js";
 export type { HubApp } from "./app/index.js";
 export { addOrgPolicy } from "./db/index.js";

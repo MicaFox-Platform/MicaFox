@@ -3,17 +3,6 @@ import { deriveState } from "./state.js";
 import type { BreakpointFields } from "./state.js";
 import type { BreakpointReply } from "../../schema/index.js";
 
-// No status is stored until the intake takes in what the SDKs report, so every count is 0
-const NO_INSTANCES: BreakpointReply["instances"] = {
-  active: 0,
-  error: 0,
-  pending: 0,
-  rateLimited: 0,
-  expired: 0,
-  unknown: 0,
-  noAnswer: 0,
-};
-
 /** The fields the rules of a breakpoint read, from its row. */
 export const fieldsOf = (row: BreakpointRow): BreakpointFields => ({
   file: row.file,
@@ -32,11 +21,11 @@ export const fieldsOf = (row: BreakpointRow): BreakpointFields => ({
 
 /**
  * The breakpoint as the API answers it at `nowMs`. `names` holds the names of the organization's members; a creator
- * who left it is answered by id only.
+ * who left it is answered by id only. `instances` is the summary of its statuses.
  */
 export const toReply = (
   row: BreakpointRow,
-  context: { names: ReadonlyMap<string, string>; nowMs: number },
+  context: { names: ReadonlyMap<string, string>; nowMs: number; instances: BreakpointReply["instances"] },
 ): BreakpointReply => {
   const name = context.names.get(row.createdBy);
   return {
@@ -57,6 +46,6 @@ export const toReply = (
     createdBy: name === undefined ? { id: row.createdBy } : { id: row.createdBy, name },
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
-    instances: NO_INSTANCES,
+    instances: context.instances,
   };
 };

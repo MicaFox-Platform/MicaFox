@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import { OnlineInstances } from "../online.js";
 
-const instance = (instanceId: string, environmentId = "production") => ({ orgId: "org", environmentId, instanceId });
+const instance = (instanceId: string, environmentId = "production") => ({
+  orgId: "org",
+  environmentId,
+  instanceId,
+  service: undefined,
+  labels: {},
+  modules: [],
+});
 
 describe("OnlineInstances", () => {
   it("lists the instances that are online, by environment", () => {
@@ -43,5 +50,23 @@ describe("OnlineInstances", () => {
     online.remove(entry);
 
     expect(online.remove(entry)).toBe(false);
+  });
+
+  it("lists the online instances of an environment with what they said of themselves", () => {
+    const online = new OnlineInstances();
+    online.add({ ...instance("a"), service: "checkout", labels: { region: "eu" }, modules: ["debugger"] });
+    online.add(instance("b", "staging"));
+
+    expect(online.ofEnvironment("production")).toEqual([
+      {
+        orgId: "org",
+        environmentId: "production",
+        instanceId: "a",
+        service: "checkout",
+        labels: { region: "eu" },
+        modules: ["debugger"],
+      },
+    ]);
+    expect(online.ofEnvironment("unknown")).toEqual([]);
   });
 });

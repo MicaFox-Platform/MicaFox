@@ -50,6 +50,8 @@ export interface Instances {
    * logged, and the session stays.
    */
   track: (session: TrackedSession) => Promise<Tracked>;
+  /** The instances of the environment this replica holds a session for, in no order. */
+  online: (environmentId: string) => readonly OnlineInstance[];
   /** Writes `last_seen_at` of every instance this replica holds a session for; the job runs it every minute. */
   writeLastSeen: () => Promise<void>;
   /** Deletes the instances not seen for 7 days; the job runs it every hour. */
@@ -141,6 +143,16 @@ const deleteExpired = async (parts: Parts): Promise<void> => {
   );
 };
 
+// What a feature may read of an online instance: who it is, and what it said of itself in its `hello`
+const onlineOf = ({ key, hello, modules }: TrackedSession): OnlineInstance => ({
+  orgId: key.orgId,
+  environmentId: key.environmentId,
+  instanceId: hello.instanceId,
+  service: hello.service,
+  labels: hello.labels,
+  modules,
+});
+
 export const createInstances = (options: InstancesOptions): Instances => {
   const parts: Parts = { ...options, online: new OnlineInstances() };
   // What `idle` waits for: a recording in flight, and the write of each session that has closed
@@ -158,11 +170,7 @@ export const createInstances = (options: InstancesOptions): Instances => {
   const track = async (session: TrackedSession): Promise<Tracked> => {
     const { key, hello } = session;
     // Online from here, before any await, so sessions that replace each other are ordered as they registered
-    const entry = parts.online.add({
-      orgId: key.orgId,
-      environmentId: key.environmentId,
-      instanceId: hello.instanceId,
-    });
+    const entry = parts.online.add(onlineOf(session));
     const { fields, cut, replaced } = cutFields(hello, session.modules);
     const isRecorded = await record(parts, entry, { key, fields });
     // The write of a close is work from the moment the session closes, not while it is open
@@ -178,6 +186,7 @@ export const createInstances = (options: InstancesOptions): Instances => {
       keep(tracking);
       return await tracking;
     },
+    online: (environmentId) => parts.online.ofEnvironment(environmentId),
     writeLastSeen: async () => {
       await writeOnlineLastSeen(parts);
     },
