@@ -55,7 +55,16 @@ describe("sending the state after welcome", () => {
     await client.hello(helloOf({ modules: ["debugger"], instanceId: "instance-1" }));
 
     expect([debuggerModule.stateAsked, metrics.stateAsked]).toEqual([
-      [{ orgId: ORG_A, projectId: "project-1", environmentId: "production", instanceId: "instance-1" }],
+      [
+        {
+          orgId: ORG_A,
+          projectId: "project-1",
+          environmentId: "production",
+          instanceId: "instance-1",
+          service: "checkout",
+          labels: { region: "eu" },
+        },
+      ],
       [],
     ]);
   });

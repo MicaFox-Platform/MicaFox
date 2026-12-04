@@ -355,3 +355,30 @@ describe("deleteStale", () => {
     ]).toEqual([["recent-0000"], []]);
   });
 });
+
+describe("online", () => {
+  it("lists the instances this replica holds a session for, with the service, labels and modules they agreed on", async () => {
+    const hello = helloOf({ instanceId: "instance-1", labels: { region: "eu" }, service: "checkout" });
+    await instances.track(session(hello, ["debugger"]));
+
+    expect(instances.online(key.environmentId)).toEqual([
+      {
+        orgId: ORG_A,
+        environmentId: key.environmentId,
+        instanceId: "instance-1",
+        service: "checkout",
+        labels: { region: "eu" },
+        modules: ["debugger"],
+      },
+    ]);
+  });
+
+  it("stops listing an instance once its session has closed", async () => {
+    const one = session(helloOf({ instanceId: "instance-1" }));
+    await instances.track(one);
+
+    await closeAndSettle(one);
+
+    expect(instances.online(key.environmentId)).toEqual([]);
+  });
+});

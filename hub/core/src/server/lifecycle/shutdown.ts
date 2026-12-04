@@ -1,7 +1,8 @@
 import type { Logger } from "pino";
 
 import type { HubApp } from "../app/index.js";
-import type { Timers } from "../observability/index.js";
+import type { Database } from "../db/index.js";
+import type { HubLogger, Timers } from "../observability/index.js";
 
 // Kubernetes kills a pod 30 s after SIGTERM; the rest is left for the process to exit
 const STOP_BUDGET_MS = 25_000;
@@ -119,5 +120,34 @@ export const createShutdown = (options: ShutdownOptions): (() => Promise<StopRes
     const afterClean = await runHooks("after-drain", startedAt);
     const isClosed = await closeDatabase(options, Math.min(HOOK_MS, remainingMs(startedAt)));
     return { clean: beforeClean && isDrained && afterClean && isClosed };
+  };
+};
+
+// One stop however often it is called; a second call returns the first one's result
+export const createStop = (parts: {
+  app: HubApp;
+  hooks: () => readonly StopHook[];
+  db: Database;
+  logger: HubLogger;
+  clock: Clock;
+  beginStop: () => void;
+}): (() => Promise<StopResult>) => {
+  const { app, hooks, db, logger, clock } = parts;
+  // The write queue is written after every hook, whoever added it, so rows they queue while stopping are written too
+  const closeDatabase = async (): Promise<void> => {
+    await db.writer.stop();
+    await db.close();
+  };
+  const runShutdown = createShutdown({ app, hooks, closeDatabase, log: logger.log, clock });
+  let stopping: Promise<StopResult> | undefined;
+  return () => {
+    stopping ??= (async () => {
+      parts.beginStop();
+      const result = await runShutdown();
+      parts.logger.log.info({ clean: result.clean }, "hub.stopped");
+      parts.logger.flush();
+      return result;
+    })();
+    return stopping;
   };
 };

@@ -49,7 +49,7 @@ export const debuggerFeature = defineFeature({
   migrations: [m0001], // migration modules in order, forward-only
   jobs: [{ name: "expire-breakpoints", everyMs: 60_000, run: expire }], // run({ orgId, signal, log, forOrg, sdk })
   retention: [{ name: "snapshots", maxAgeDays: 30, run: deleteSnapshots }], // run({ orgId, olderThan, limit, db })
-  protocol: { module: "debugger", state, onMessage }, // the SDK module this feature serves
+  protocol: { module: "debugger", create }, // the SDK module this feature serves; create(access) → { state, onMessage, stop?, api? }
 });
 ```
 
@@ -77,9 +77,21 @@ export const debuggerFeature = defineFeature({
   deletes at most `limit` rows of the organization older than `olderThan` through `db`, a `db.system` transaction
   that sees every organization's rows, so it filters by `orgId`, and returns how many it deleted; the runner calls it
   again while a batch deletes `limit` rows: [keeping data within bounds](database.md#keeping-data-within-bounds).
-- `protocol` is how the feature serves its SDK module: `state(session)` returns the messages that bring an
-  instance up to date, sent after `welcome` and on every resend; `onMessage(session, message)` handles a message of
-  the module: [SDK endpoint](sdk-endpoint.md#routing-a-message).
+- `protocol` is how the feature serves its SDK module: the hub calls `create(access)` once, when it is built, and
+  the module it returns has `state(session)`, which returns the messages that bring an instance up to date, sent
+  after `welcome` and on every resend, and `onMessage(session, message)`, which handles a message of the module:
+  [SDK endpoint](sdk-endpoint.md#routing-a-message). `session` holds the instance's organization, project,
+  environment and id, and the `service` and `labels` of its `hello`. The module is the feature's place for what
+  lives in memory between messages, such as caches and counters:
+  - `access` is the module's own: `forOrg(orgId, run)`, the [write queue](database.md#writing-in-batches)
+    (`writer.insert`, `writer.upsert`), `publish(event)` for an event of the feature in an organization, by the
+    system, `subscribe(listener)` to the feature's events on every replica, its own included, `now()`, the timers,
+    `log`, `warnCollapsed`, `sdk.resend` and `instances.online(environmentId)`, the instances this replica holds a
+    session for with their `service`, `labels` and agreed modules. Never the database's other scopes.
+  - `stop()`, when the module has it, runs when the hub stops: after the sessions closed and before the write
+    queue is written, so what the module still holds reaches the queue.
+  - `api`, when the module has it, is what the feature's routes read as `access.protocolApi`, the one way routes and
+    module share what is in memory; the hub never looks inside it.
 
 ### Web part
 
@@ -127,6 +139,7 @@ hub/core/src/server/feature/
 ├── index.ts          the entry: what the rest of the server imports
 ├── contract.ts       defineFeature, defineExtension and their types
 ├── registry.ts       checks the features at start and orders their parts
+├── protocols.ts      creates each feature's protocol module with its access, and stops them
 ├── routes.ts         registers each feature's server and internal routes, encapsulated, behind the gate
 └── gate.ts           the entitlement gate for extension parts
 hub/core/src/web/feature/
@@ -160,7 +173,8 @@ ee/
 3. It hands the migrations to the [migrator](database.md#migrating) in order (core, the features, the extension),
    each feature as its own package named after it, registers each feature's routes as an encapsulated Fastify
    plugin, and lists the jobs, retention policies and protocol modules, tagged with their feature, for the
-   scheduler and the [SDK endpoint](sdk-endpoint.md): the hub hands them out as `hub.registry`, with `hub.gate`.
+   scheduler and the [SDK endpoint](sdk-endpoint.md): the hub hands them out as `hub.registry`, with `hub.gate`. It
+   creates the protocol modules before the routes, so each feature's routes find the module's `api`.
 4. In the browser, `compose.ts` builds the navigation, the route tree and the slots from the web features and the
    web extension.
 

@@ -5,7 +5,9 @@ import type { Logger } from "pino";
 
 import type { EntitlementSource, OrgContext } from "../access/index.js";
 import type { HubApp } from "../app/index.js";
-import type { HubTables, Migration } from "../db/index.js";
+import type { HubTables, Migration, Writer } from "../db/index.js";
+import type { HubEvent } from "../events/index.js";
+import type { Timers } from "../observability/index.js";
 
 /** What the SDK endpoint knows of a connected instance, as it hands it to a feature's protocol module. */
 export interface SdkSession {
@@ -13,14 +15,67 @@ export interface SdkSession {
   projectId: string;
   environmentId: string;
   instanceId: string;
+  /** The `service` of its `hello`, as sent. */
+  service: string | undefined;
+  /** The `labels` of its `hello`, as sent. */
+  labels: Readonly<Record<string, string>>;
 }
 
-/** The SDK module a feature serves: `state` brings an instance up to date, `onMessage` handles its messages. */
+/** An instance this replica holds a session for, as a feature may read it. */
+export interface OnlineInstanceView {
+  instanceId: string;
+  service: string | undefined;
+  labels: Readonly<Record<string, string>>;
+  /** The modules its session agreed on. */
+  modules: readonly string[];
+}
+
+/** An event a protocol module announces: it carries its organization, since no request or actor holds one. */
+export interface ProtocolEvent extends FeatureEvent {
+  orgId: string;
+}
+
+/** What a feature's protocol module asks of the hub: docs/architecture/hub/features.md#server-part. */
+export interface ProtocolAccess {
+  /** Runs `run` in a transaction that sees and writes only the rows of `orgId`: `db.forOrg(orgId, run)`. */
+  forOrg: <T>(orgId: string, run: (db: Transaction<HubTables>) => Promise<T>) => Promise<T>;
+  /** The write queue: docs/architecture/hub/database.md#writing-in-batches. */
+  writer: Pick<Writer, "insert" | "upsert">;
+  /** Publishes `event` once its change has committed, by the system; throws `FeatureEventError` for a type that is not the feature's own. */
+  publish: (event: ProtocolEvent) => void;
+  /** Calls `listener` with every event of the feature, on every replica, its own included; returns its unsubscribe. */
+  subscribe: (listener: (event: HubEvent) => void) => () => void;
+  /** The hub's clock in milliseconds, which tests control. */
+  now: () => number;
+  timers: Timers;
+  /** The hub's logger with the module bound. */
+  log: Logger;
+  /** Logs a warning by key: the first at once, then one line a minute with the count of its repeats. */
+  warnCollapsed: (key: string, fields: Record<string, unknown>, message: string) => void;
+  sdk: SdkApi;
+  instances: {
+    /** The instances of the environment this replica holds a session for, in no order. */
+    online: (environmentId: string) => readonly OnlineInstanceView[];
+  };
+}
+
+/** The running SDK module of a feature: `state` brings an instance up to date, `onMessage` handles its messages. */
 export interface ProtocolModule {
   /** The module name of the messages, unique across the hub. */
   module: string;
   state: (session: SdkSession) => Promise<readonly Message[]>;
   onMessage: (session: SdkSession, message: Message) => Promise<void>;
+  /** Called when the hub stops, after the sessions have closed and before the write queue is written. */
+  stop?: () => Promise<void>;
+  /** What the feature's routes read through `FeatureAccess.protocolApi`; the hub never looks inside. */
+  api?: unknown;
+}
+
+/** The SDK module a feature serves: the hub calls `create` once, when it is built. */
+export interface ProtocolDefinition {
+  /** The module name of the messages, unique across the hub. */
+  module: string;
+  create: (access: ProtocolAccess) => Omit<ProtocolModule, "module">;
 }
 
 /** What a feature may ask of the SDK endpoint: docs/architecture/hub/sdk-endpoint.md#resending-the-state. */
@@ -112,6 +167,8 @@ export interface FeatureAccess {
   /** The hub's clock in milliseconds, which tests control. */
   now: () => number;
   sdk: SdkApi;
+  /** The `api` of the feature's own protocol module; `undefined` when it has none. */
+  protocolApi: unknown;
 }
 
 /** A feature published an event whose type is not `<feature>.…`. */
@@ -136,7 +193,7 @@ export interface Feature {
   migrations?: readonly Migration[];
   jobs?: readonly FeatureJob[];
   retention?: readonly RetentionPolicy[];
-  protocol?: ProtocolModule;
+  protocol?: ProtocolDefinition;
 }
 
 /** A feature of the extension: the hub serves it to the organizations that have its entitlement. */

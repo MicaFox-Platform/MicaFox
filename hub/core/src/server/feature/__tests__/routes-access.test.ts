@@ -95,4 +95,19 @@ describe("a feature's access", () => {
 
     expect(reply.body).toEqual({ [ACTORS.memberA.userId]: "Ann" });
   });
+
+  it("gives a feature's routes the api of its own protocol module, and nothing for a feature without one", async () => {
+    const apiRoutes: FeatureRoutes = (app, access) => {
+      app.get("/api", () => ({ api: access.protocolApi ?? null }));
+    };
+    tenancy = await openTenancyApp({
+      features: [emptyFeature("notes", { server: apiRoutes }), emptyFeature("tags", { server: apiRoutes })],
+      protocolApis: new Map([["notes", { summarize: "yes" }]]),
+    });
+
+    const notes = await tenancy.get("memberA", "/api/v1/notes/api");
+    const tags = await tenancy.get("memberA", "/api/v1/tags/api");
+
+    expect([notes.body, tags.body]).toEqual([{ api: { summarize: "yes" } }, { api: null }]);
+  });
 });

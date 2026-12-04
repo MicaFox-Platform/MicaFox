@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { emptyFeature, paidFeature } from "../../../../test/feature/fixtures.js";
 import type { Migration } from "../../db/index.js";
 import { defineExtension } from "../contract.js";
-import type { Feature } from "../contract.js";
+import type { Feature, ProtocolDefinition } from "../contract.js";
 import { createFeatureRegistry, FeatureRegistryError } from "../registry.js";
 
 const migration = (name: string): Migration => ({
@@ -24,12 +24,14 @@ const retention = (name: string): { name: string; maxAgeDays: number; run: () =>
   maxAgeDays: 30,
   run: async () => await Promise.resolve(0),
 });
-const protocol = (module: string): { module: string; state: () => Promise<[]>; onMessage: () => Promise<void> } => ({
+const protocol = (module: string): ProtocolDefinition => ({
   module,
-  state: async () => await Promise.resolve([]),
-  onMessage: async () => {
-    await Promise.resolve();
-  },
+  create: () => ({
+    state: async () => await Promise.resolve([]),
+    onMessage: async () => {
+      await Promise.resolve();
+    },
+  }),
 });
 
 // The error with exactly these problems, in order

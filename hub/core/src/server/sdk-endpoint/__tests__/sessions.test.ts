@@ -87,9 +87,21 @@ describe("SdkSessions", () => {
   it("closes the session of the same instance in the same environment with 1001", () => {
     const { sessions, open } = setup();
     const old = open();
-    sessions.register(old.connection, { instanceId: INSTANCE, modules: [], version: 1 });
+    sessions.register(old.connection, {
+      instanceId: INSTANCE,
+      service: undefined,
+      labels: {},
+      modules: [],
+      version: 1,
+    });
 
-    sessions.register(open().connection, { instanceId: INSTANCE, modules: [], version: 1 });
+    sessions.register(open().connection, {
+      instanceId: INSTANCE,
+      service: undefined,
+      labels: {},
+      modules: [],
+      version: 1,
+    });
 
     expect(old.socket.closeCodes).toEqual([1001]);
   });
@@ -97,10 +109,18 @@ describe("SdkSessions", () => {
   it("never replaces the session of an instanceId in another environment", () => {
     const { sessions, open } = setup();
     const production = open();
-    sessions.register(production.connection, { instanceId: INSTANCE, modules: [], version: 1 });
+    sessions.register(production.connection, {
+      instanceId: INSTANCE,
+      service: undefined,
+      labels: {},
+      modules: [],
+      version: 1,
+    });
 
     sessions.register(open(keyOf({ environmentId: "staging" })).connection, {
       instanceId: INSTANCE,
+      service: undefined,
+      labels: {},
       modules: [],
       version: 1,
     });
@@ -111,13 +131,31 @@ describe("SdkSessions", () => {
   it("keeps the replacing session when the replaced one closes", async () => {
     const { sessions, open } = setup();
     const old = open();
-    sessions.register(old.connection, { instanceId: INSTANCE, modules: [], version: 1 });
+    sessions.register(old.connection, {
+      instanceId: INSTANCE,
+      service: undefined,
+      labels: {},
+      modules: [],
+      version: 1,
+    });
     const replacing = open();
-    sessions.register(replacing.connection, { instanceId: INSTANCE, modules: [], version: 1 });
+    sessions.register(replacing.connection, {
+      instanceId: INSTANCE,
+      service: undefined,
+      labels: {},
+      modules: [],
+      version: 1,
+    });
     old.raw.destroy();
     await old.connection.closed;
 
-    sessions.register(open().connection, { instanceId: INSTANCE, modules: [], version: 1 });
+    sessions.register(open().connection, {
+      instanceId: INSTANCE,
+      service: undefined,
+      labels: {},
+      modules: [],
+      version: 1,
+    });
 
     expect(replacing.socket.closeCodes).toEqual([1001]);
   });
@@ -127,7 +165,9 @@ describe("SdkSessions", () => {
     const { connection } = open();
     sessions.close(connection, 1008);
 
-    expect(sessions.register(connection, { instanceId: INSTANCE, modules: [], version: 1 })).toBe(false);
+    expect(
+      sessions.register(connection, { instanceId: INSTANCE, service: undefined, labels: {}, modules: [], version: 1 }),
+    ).toBe(false);
   });
 
   it("closes every connection of a revoked key with its code, and no other", () => {
@@ -191,9 +231,27 @@ describe("SdkSessions", () => {
     const other = open();
     const elsewhere = open(keyOf({ environmentId: "staging" }));
     const unregistered = open();
-    sessions.register(agreed.connection, { instanceId: "a", modules: ["debugger", "metrics"], version: 1 });
-    sessions.register(other.connection, { instanceId: "b", modules: ["metrics"], version: 1 });
-    sessions.register(elsewhere.connection, { instanceId: "c", modules: ["debugger"], version: 1 });
+    sessions.register(agreed.connection, {
+      instanceId: "a",
+      service: undefined,
+      labels: {},
+      modules: ["debugger", "metrics"],
+      version: 1,
+    });
+    sessions.register(other.connection, {
+      instanceId: "b",
+      service: undefined,
+      labels: {},
+      modules: ["metrics"],
+      version: 1,
+    });
+    sessions.register(elsewhere.connection, {
+      instanceId: "c",
+      service: undefined,
+      labels: {},
+      modules: ["debugger"],
+      version: 1,
+    });
 
     expect([
       sessions.inEnvironment("production", "debugger"),
@@ -206,13 +264,21 @@ describe("SdkSessions", () => {
     const { sessions, open } = setup();
     const { connection } = open();
 
-    sessions.register(connection, { instanceId: INSTANCE, modules: ["debugger"], version: 1 });
+    sessions.register(connection, {
+      instanceId: INSTANCE,
+      service: "checkout",
+      labels: { region: "eu" },
+      modules: ["debugger"],
+      version: 1,
+    });
 
     expect(connection.session).toEqual({
       orgId: ORG_A,
       projectId: "project-1",
       environmentId: "production",
       instanceId: INSTANCE,
+      service: "checkout",
+      labels: { region: "eu" },
     });
   });
 
@@ -220,8 +286,20 @@ describe("SdkSessions", () => {
     const { sessions, open } = setup();
     const closing = open();
     const closed = open();
-    sessions.register(closing.connection, { instanceId: "a", modules: ["debugger"], version: 1 });
-    sessions.register(closed.connection, { instanceId: "b", modules: ["debugger"], version: 1 });
+    sessions.register(closing.connection, {
+      instanceId: "a",
+      service: undefined,
+      labels: {},
+      modules: ["debugger"],
+      version: 1,
+    });
+    sessions.register(closed.connection, {
+      instanceId: "b",
+      service: undefined,
+      labels: {},
+      modules: ["debugger"],
+      version: 1,
+    });
     sessions.close(closing.connection, 1001);
     closed.raw.destroy();
     await closed.connection.closed;

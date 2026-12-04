@@ -60,7 +60,13 @@ const setup = (
   const connection = sessions.reserve(KEY, new PassThrough(), pino({ enabled: false }));
   const socket = new FakeSocket();
   sessions.attach(connection, socket as unknown as WebSocket);
-  sessions.register(connection, { instanceId: INSTANCE, modules: options.agreed ?? ["debugger"], version: 1 });
+  sessions.register(connection, {
+    instanceId: INSTANCE,
+    service: undefined,
+    labels: {},
+    modules: options.agreed ?? ["debugger"],
+    version: 1,
+  });
   const module = recordingModule("debugger", behavior);
   const counts = createSdkCounts();
   const warnings: string[] = [];
@@ -98,7 +104,14 @@ describe("routing a message", () => {
 
     expect(module.received).toEqual([
       {
-        session: { orgId: KEY.orgId, projectId: "project-1", environmentId: "production", instanceId: INSTANCE },
+        session: {
+          orgId: KEY.orgId,
+          projectId: "project-1",
+          environmentId: "production",
+          instanceId: INSTANCE,
+          service: undefined,
+          labels: {},
+        },
         message: statusOf("b1.1"),
       },
     ]);

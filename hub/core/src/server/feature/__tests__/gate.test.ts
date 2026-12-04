@@ -4,15 +4,18 @@ import { emptyFeature, paidFeature } from "../../../../test/feature/fixtures.js"
 import { createEntitlements } from "../../access/index.js";
 import type { EntitlementSource } from "../../access/index.js";
 import { defineExtension } from "../contract.js";
+import type { ProtocolDefinition } from "../contract.js";
 import { createGate } from "../gate.js";
 import { createFeatureRegistry } from "../registry.js";
 
-const protocol = (module: string): { module: string; state: () => Promise<[]>; onMessage: () => Promise<void> } => ({
+const protocol = (module: string): ProtocolDefinition => ({
   module,
-  state: async () => await Promise.resolve([]),
-  onMessage: async () => {
-    await Promise.resolve();
-  },
+  create: () => ({
+    state: async () => await Promise.resolve([]),
+    onMessage: async () => {
+      await Promise.resolve();
+    },
+  }),
 });
 
 const build = (sources: readonly EntitlementSource[] = []) => {

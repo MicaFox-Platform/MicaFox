@@ -126,7 +126,14 @@ const acceptHello = async (
     sessions.close(connection, CLOSE.internalError);
     return false;
   }
-  if (!sessions.register(connection, { instanceId: hello.instanceId, modules, version: hello.version })) {
+  const registration = {
+    instanceId: hello.instanceId,
+    service: hello.service,
+    labels: hello.labels,
+    modules,
+    version: hello.version,
+  };
+  if (!sessions.register(connection, registration)) {
     return false;
   }
   socket.send(JSON.stringify(welcomeOf(hello, modules)));
