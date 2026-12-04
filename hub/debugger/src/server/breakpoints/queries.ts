@@ -175,6 +175,40 @@ export const deleteBreakpoint = async (
   await tables(trx).deleteFrom("debugger_breakpoints").where("id", "=", breakpointId).returningAll().executeTakeFirst();
 
 /**
+ * Every breakpoint of the environment that expires after `expiresAfter`, counters included: what the cache loads.
+ * Older ones are left out, so an environment's cache stays within what its people still use.
+ */
+export const listForCache = async (
+  trx: Transaction<unknown>,
+  scope: { environmentId: string; expiresAfter: Date },
+): Promise<BreakpointRow[]> =>
+  await tables(trx)
+    .selectFrom("debugger_breakpoints")
+    .selectAll()
+    .where("environmentId", "=", scope.environmentId)
+    .where("expiresAt", ">", scope.expiresAfter)
+    .execute();
+
+/**
+ * Grows the generation of an enabled breakpoint that is still at `generation` and has more than `minLeftMs` left at
+ * `nowMs`, in one statement so a change made at the same time wins; `revision` and `placedGeneration` stay. Answers
+ * the row, or `undefined` when none matched.
+ */
+export const bumpGeneration = async (
+  trx: Transaction<unknown>,
+  bump: { breakpointId: string; generation: number; nowMs: number; minLeftMs: number },
+): Promise<BreakpointRow | undefined> =>
+  await tables(trx)
+    .updateTable("debugger_breakpoints")
+    .set({ generation: sql<number>`generation + 1`, updatedAt: new Date(bump.nowMs) })
+    .where("id", "=", bump.breakpointId)
+    .where("generation", "=", bump.generation)
+    .where("enabled", "=", true)
+    .where(sql<boolean>`expires_at > ${timestamp(bump.nowMs + bump.minLeftMs)}`)
+    .returningAll()
+    .executeTakeFirst();
+
+/**
  * A page of the environment's breakpoints, newest first with the id to break a tie, filtered by the state at
  * `nowMs` and by a prefix of `file`, taken as it is: `%` and `_` match only themselves.
  */

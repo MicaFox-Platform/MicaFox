@@ -168,10 +168,15 @@ micafox.run({ service: "checkout" }); // MICAFOX_HUB_URL and MICAFOX_TOKEN come 
 hub/debugger/src/
 ├── server/
 │   ├── index.ts            debuggerFeature: routes, jobs, retention and the protocol module
+│   ├── protocol.ts         the protocol module: state, onMessage, stop, and what the routes read of it
 │   ├── routes/             /api/v1/debugger: breakpoints, statuses, snapshots, a file per resource
-│   ├── breakpoints/        the file path, state and change rules, the table, its queries and cursor, the answer;
-│   │                       later targeting, wire ids and the per-environment cache in sub-components
-│   ├── intake/             statuses and snapshots from the SDK: checks, hit and environment counters, coalescing
+│   ├── breakpoints/        the file path, state and change rules, the table, its queries and cursor, the answer
+│   ├── cache/              the per-environment breakpoint cache: its load, and the events that keep it current
+│   ├── delivery/           what the SDKs are sent: targeting, wire ids and the `breakpoints` message
+│   ├── statuses/           the latest statuses in memory and their writing, the no-answer rule, the summary and
+│   │                       the rows of the statuses API
+│   ├── intake/             statuses and snapshots from the SDK: checks, drops, the `expired` rule, later hit and
+│   │                       environment counters, coalescing
 │   └── jobs/               expiry events, the environment cap, flushing counters, retention
 ├── web/
 │   ├── index.ts            debuggerWeb: navigation, routes, slots and event invalidations
@@ -191,20 +196,29 @@ hub/debugger/src/
    inserts the breakpoint with generation 1 in `db.forOrg`. It counts the active breakpoints under a transaction
    advisory lock of the environment, which every change that can make one active takes first, so two changes at once
    never both pass the cap. The rules of time use the hub's clock, `access.now()`.
-2. After the commit it publishes `debugger.breakpoint.changed`, updates the environment's cache and calls
-   `sdk.resend(environmentId, "debugger")` ([resending the state](sdk-endpoint.md#resending-the-state)).
+2. After the commit it publishes `debugger.breakpoint.changed` and calls `sdk.resend(environmentId, "debugger")`
+   ([resending the state](sdk-endpoint.md#resending-the-state)). Every replica reads the changed breakpoint again
+   from that event, its own included, and a `state(session)` that follows waits for the changes announced so far.
 3. For each session, `state(session)` takes the environment's active breakpoints from the cache, keeps those whose
    target matches the session's `service` and labels, oldest first, and sends them as one `breakpoints` message:
    `id` is the wire id `<breakpointId>.<generation>`, `expiresInMs` is computed now, capped at 24 h
    ([ADR 0018](../../adr/sdk/debugger/0018-expire-breakpoints-in-the-sdk-by-a-time-left-from-the-hub.md)). The cache
-   is loaded on the first session of an environment and kept current by the feature's own changes; a breakpoint
-   costs a few hundred bytes.
-4. The SDK answers each listed breakpoint with a `breakpointStatus`. The intake keeps the latest status per
-   breakpoint and instance in memory and writes the changed ones once a second through
-   [`writer.upsert`](database.md#writing-in-batches); then it publishes `debugger.statuses.changed` for the
-   environment, at most once a second.
+   is loaded, with the counters, on the first session of an environment and kept current by the feature's own
+   events; a breakpoint costs a few hundred bytes. It holds the breakpoints that did not run out more than 24 h ago,
+   and the environments that had a session since the hub started. A load that fails closes the session with 1011; a
+   change that cannot be read keeps the cached rows and has the next session's state load them all again.
+4. The SDK answers each listed breakpoint with a `breakpointStatus`. The intake drops, counted by reason, a status
+   that is not one, whose id is malformed, or that names a breakpoint the environment's cache does not hold, which
+   covers deleted ones and those of another environment, or a generation the breakpoint has not reached. It ignores
+   one for a generation older than the stored one. It keeps the latest status per breakpoint and instance in
+   memory and writes the changed ones once a second through [`writer.upsert`](database.md#writing-in-batches);
+   then it publishes `debugger.statuses.changed` for the environment, at most once a second. A status the hub does
+   not know is kept and shown as `unknown`; a message is cut at 1024 characters. A status for a breakpoint that does
+   not aim at the instance is dropped as unknown. Memory keeps the statuses of the instances that are online,
+   forgetting the others at most once a minute per environment; the table keeps the rest.
 5. An online, matching instance with no status for the current generation 10 s after its list was sent shows
-   `no answer`.
+   `no answer`. The summary of a breakpoint counts those instances by their status for the current generation; until
+   10 s have passed an instance that has not answered counts by its last status, or nowhere.
 
 ### Taking in a snapshot
 
@@ -237,8 +251,9 @@ hub/debugger/src/
    Extending or enabling one whose `expiresAt` has passed bumps `generation`, because the SDK keeps an expired id
    expired.
 5. When the SDK reports `expired` for the current generation while `expiresAt` is more than 5 s away, such as after
-   an extension that arrived late, the hub bumps the generation and resends, at most once per breakpoint every 30 s.
-   Statuses for older generations are ignored.
+   an extension that arrived late, the hub bumps the generation in one statement that a change made at the same
+   time wins, without growing `revision` or `placedGeneration`, publishes `debugger.breakpoint.changed` and resends,
+   at most once per breakpoint every 30 s. Statuses for older generations are ignored.
 6. Lowering `hitLimit` to `hits` or below makes the breakpoint `done`; raising it above `hits` makes it active
    again under the same generation, since a `done` breakpoint was removed, not expired. Any change that makes a
    breakpoint active again is held to the cap of 100 active ones. One change grows `generation` once at most; a

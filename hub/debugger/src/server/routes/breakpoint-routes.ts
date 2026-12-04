@@ -31,6 +31,18 @@ import {
   updateBreakpoint,
 } from "../breakpoints/index.js";
 import type { BreakpointRow, FieldChanges } from "../breakpoints/index.js";
+import type { DebuggerRuntime } from "../protocol.js";
+
+// What a breakpoint with no instance online counts: nothing
+const NO_INSTANCES: BreakpointReply["instances"] = {
+  active: 0,
+  error: 0,
+  pending: 0,
+  rateLimited: 0,
+  expired: 0,
+  unknown: 0,
+  noAnswer: 0,
+};
 
 /** The SDK module whose state a change of a breakpoint resends. */
 const MODULE = "debugger";
@@ -70,7 +82,7 @@ const nothingToChange = (): HttpProblem =>
 // The answer for rows of the organization of `context`, with their creators' names read once
 const repliesOf = async (
   access: FeatureAccess,
-  read: { db: Transaction<unknown>; context: OrgContext; rows: readonly BreakpointRow[] },
+  read: { db: Transaction<unknown>; context: OrgContext; rows: readonly BreakpointRow[]; runtime: DebuggerRuntime },
 ): Promise<BreakpointReply[]> => {
   const names = await access.memberNames(
     read.db,
@@ -78,15 +90,18 @@ const repliesOf = async (
     read.rows.map((row) => row.createdBy),
   );
   const nowMs = access.now();
-  return read.rows.map((row) => toReply(row, { names, nowMs }));
+  const summaries = read.runtime.summarize(read.rows, nowMs);
+  return read.rows.map((row, index) => toReply(row, { names, nowMs, instances: summaries[index] ?? NO_INSTANCES }));
 };
 
 const replyOf = async (
   access: FeatureAccess,
-  read: { db: Transaction<unknown>; context: OrgContext; row: BreakpointRow },
+  read: { db: Transaction<unknown>; context: OrgContext; row: BreakpointRow; runtime: DebuggerRuntime },
 ): Promise<BreakpointReply> => {
   const names = await access.memberNames(read.db, read.context, [read.row.createdBy]);
-  return toReply(read.row, { names, nowMs: access.now() });
+  const nowMs = access.now();
+  const [instances] = read.runtime.summarize([read.row], nowMs);
+  return toReply(read.row, { names, nowMs, instances: instances ?? NO_INSTANCES });
 };
 
 // After the commit: the open screens and the SDKs of the environment learn of the change
@@ -111,7 +126,7 @@ const changesOf = (body: ChangeRequest): FieldChanges => ({
   labels: body.labels,
 });
 
-const addListRoute = (app: HubApp, access: FeatureAccess): void => {
+const addListRoute = (app: HubApp, access: FeatureAccess, runtime: DebuggerRuntime): void => {
   app.get(
     "/environments/:environmentId/breakpoints",
     { schema: { params: environmentParams, querystring: listQuery, response: { 200: pageOf(breakpointReply) } } },
@@ -123,13 +138,13 @@ const addListRoute = (app: HubApp, access: FeatureAccess): void => {
         }
         access.requireCan(context, "debugger.breakpoint.read");
         const page = await listBreakpoints(db, { environmentId: environment.id, nowMs: access.now() }, request.query);
-        const items = await repliesOf(access, { db, context, rows: page.rows });
+        const items = await repliesOf(access, { db, context, rows: page.rows, runtime });
         return page.nextCursor === undefined ? { items } : { items, nextCursor: page.nextCursor };
       }),
   );
 };
 
-const addCreateRoute = (app: HubApp, access: FeatureAccess): void => {
+const addCreateRoute = (app: HubApp, access: FeatureAccess, runtime: DebuggerRuntime): void => {
   app.post(
     "/environments/:environmentId/breakpoints",
     { schema: { params: environmentParams, body: createBody, response: { 201: breakpointReply } } },
@@ -161,7 +176,7 @@ const addCreateRoute = (app: HubApp, access: FeatureAccess): void => {
           createdBy: context.actor.userId,
           at: new Date(nowMs),
         });
-        return { context, row, reply: await replyOf(access, { db, context, row }) };
+        return { context, row, reply: await replyOf(access, { db, context, row, runtime }) };
       });
       await announce(access, {
         context: created.context,
@@ -173,7 +188,7 @@ const addCreateRoute = (app: HubApp, access: FeatureAccess): void => {
   );
 };
 
-const addGetRoute = (app: HubApp, access: FeatureAccess): void => {
+const addGetRoute = (app: HubApp, access: FeatureAccess, runtime: DebuggerRuntime): void => {
   app.get(
     "/breakpoints/:breakpointId",
     { schema: { params: breakpointParams, response: { 200: breakpointReply } } },
@@ -184,7 +199,7 @@ const addGetRoute = (app: HubApp, access: FeatureAccess): void => {
           return undefined;
         }
         access.requireCan(context, "debugger.breakpoint.read");
-        return await replyOf(access, { db, context, row });
+        return await replyOf(access, { db, context, row, runtime });
       }),
   );
 };
@@ -192,9 +207,15 @@ const addGetRoute = (app: HubApp, access: FeatureAccess): void => {
 // Applies the change under the environment's lock, so the active cap holds against changes made at the same time
 const changeLocked = async (
   access: FeatureAccess,
-  change: { db: Transaction<unknown>; context: OrgContext; found: BreakpointRow; body: ChangeRequest },
+  change: {
+    db: Transaction<unknown>;
+    context: OrgContext;
+    found: BreakpointRow;
+    body: ChangeRequest;
+    runtime: DebuggerRuntime;
+  },
 ): Promise<{ reply: BreakpointReply; isChanged: boolean }> => {
-  const { db, context, body } = change;
+  const { db, context, body, runtime } = change;
   const changes = changesOf(body);
   await lockEnvironment(db, change.found.environmentId);
   const row = await lockBreakpoint(db, change.found.id);
@@ -207,14 +228,14 @@ const changeLocked = async (
     throw nothingToChange();
   }
   if (body.revision !== undefined && body.revision !== row.revision) {
-    const current = await replyOf(access, { db, context, row });
+    const current = await replyOf(access, { db, context, row, runtime });
     throw new HttpProblem("conflict", {
       detail: `The breakpoint changed since revision ${String(body.revision)}`,
       current,
     });
   }
   if (plan.kind === "unchanged") {
-    return { reply: await replyOf(access, { db, context, row }), isChanged: false };
+    return { reply: await replyOf(access, { db, context, row, runtime }), isChanged: false };
   }
   if (
     plan.becomesActive &&
@@ -223,10 +244,10 @@ const changeLocked = async (
     throw tooManyActive();
   }
   const updated = await updateBreakpoint(db, { breakpointId: row.id, fields: plan.next, at: new Date(nowMs) });
-  return { reply: await replyOf(access, { db, context, row: updated }), isChanged: true };
+  return { reply: await replyOf(access, { db, context, row: updated, runtime }), isChanged: true };
 };
 
-const addChangeRoute = (app: HubApp, access: FeatureAccess): void => {
+const addChangeRoute = (app: HubApp, access: FeatureAccess, runtime: DebuggerRuntime): void => {
   app.patch(
     "/breakpoints/:breakpointId",
     { schema: { params: breakpointParams, body: changeBody, response: { 200: breakpointReply } } },
@@ -237,7 +258,7 @@ const addChangeRoute = (app: HubApp, access: FeatureAccess): void => {
           return undefined;
         }
         access.requireCan(context, "debugger.breakpoint.update");
-        return { context, ...(await changeLocked(access, { db, context, found, body: request.body })) };
+        return { context, ...(await changeLocked(access, { db, context, found, body: request.body, runtime })) };
       });
       if (changed.isChanged) {
         await announce(access, {
@@ -274,10 +295,10 @@ const addDeleteRoute = (app: HubApp, access: FeatureAccess): void => {
  * The breakpoint routes of docs/api/hub/debugger.md#breakpoints, under `/api/v1/debugger`. Only an organization that
  * holds the id may answer 403, 409 or a 400 about the body; any other answers 404.
  */
-export const addBreakpointRoutes = (app: HubApp, access: FeatureAccess): void => {
-  addListRoute(app, access);
-  addCreateRoute(app, access);
-  addGetRoute(app, access);
-  addChangeRoute(app, access);
+export const addBreakpointRoutes = (app: HubApp, access: FeatureAccess, runtime: DebuggerRuntime): void => {
+  addListRoute(app, access, runtime);
+  addCreateRoute(app, access, runtime);
+  addGetRoute(app, access, runtime);
+  addChangeRoute(app, access, runtime);
   addDeleteRoute(app, access);
 };
