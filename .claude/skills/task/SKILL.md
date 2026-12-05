@@ -10,6 +10,10 @@ Card: $ARGUMENTS
 
 Board: Trello https://trello.com/b/hzrnwdVz/micafox. Card format: `.claude/templates/card.md`.
 
+Read, change and create repository files with Read, Edit and Write, not with the shell: Read loads the
+`.claude/rules/` that match a file, and Edit and Write run the format hook, which formats and lints each file at
+once. The shell is for commands, `grep -n` and `git mv`.
+
 ## 1. Pick
 
 - A link was given: take the card if it is in **Planned**, or in **In Progress** with your own
@@ -22,9 +26,11 @@ Board: Trello https://trello.com/b/hzrnwdVz/micafox. Card format: `.claude/templ
 
 ## 2. Clarify
 
-Read the card, its comments, and the related code, docs and ADRs: directly with Grep and Read when the card is size
-S and its Technical context names the files, else through the Explore agent. List what blocks a confident
-implementation: missing acceptance criteria, unclear behavior or failure cases, conflicts with docs or ADRs.
+Read the card and its comments, then the files, doc sections and ADRs its Technical context names, and only those:
+a doc or a file over 300 lines by section, its headings with `grep -n` first, then Read with an offset and a limit.
+Ask the Explore agent a precise question for anything the card does not name, such as callers or where a concept
+lives, instead of reading around. List what blocks a confident implementation: missing acceptance criteria, unclear
+behavior or failure cases, conflicts with docs or ADRs.
 Ask them (AskUserQuestion). Post the answers as one card comment `Clarifications` (question → answer) before coding.
 An open design question → stop and suggest `/architect`.
 
@@ -46,27 +52,42 @@ first updates the Layout (`.claude/rules/code-quality.md#structure`); a new sub-
   a `model` override with the card link and the plan, and revise the plan for every blocker and major or say why
   not. Show the plan with the critic's points and wait for approval.
 
+A plan that outgrows the card's size, or changes a shared contract (the protocol, the hub-core feature contract, a
+package's public exports) and builds on it in more than ~20 source files without tests → stop and suggest
+`/task-design <card link>` to split it, the contract first: one long session costs more and its PR is harder to
+review than two.
+
 ## 5. Implement with tests
 
 Follow `.claude/rules/`. Every acceptance line becomes at least one test. A change to what a public package ships
 adds a changeset with `pnpm changeset` (`docs/development.md#releasing`); `pnpm changeset --empty` when its users
-see no change. While you work, run only the tests you touch: `pnpm test <test file paths>`; the full run comes in
-step 7.
+see no change.
+
+Write within the limits `pnpm lint` enforces, so no round goes to fixing them: at most 8 source files per folder,
+300 lines per file, 50 lines, 3 parameters, nesting depth 3 and complexity 10 per function; keys another system
+spells in `snake_case` come from `Object.fromEntries` (`.claude/rules/code-quality.md#naming`). Plan a split before a
+file or folder reaches its limit, not after the lint fails.
+
+While you work, check with `pnpm lint:changed`, `pnpm typecheck` and `pnpm test <test file paths>` only. The full
+`pnpm verify:brief` runs in step 7, before the review and after its fixes, and never in between.
 
 ## 6. Blast radius
 
-- **S** — run `.claude/scripts/impact.sh` yourself and act on its facts: a test for each changed behavior no
+- **S, M** — run `.claude/scripts/impact.sh` yourself and act on its facts: a test for each changed behavior no
   existing test proves, `docs/api/` when a public export changed, `docs/architecture/` and the overviews above it
-  when the design changed. A choice that meets the bar in `.claude/rules/adr.md` → ask the user, as for M and L.
-- **M, L** — delegate to `impact`. Write a test for every item under "Tests required" (gaps in 3+ files →
+  when the design changed. Read only the importers it lists outside the diff, and note the risks to other packages,
+  the protocol and the host app for the reviewer. A choice that meets the bar in `.claude/rules/adr.md` → ask the
+  user, as for L.
+- **L** — delegate to `impact`. Write a test for every item under "Tests required" (gaps in 3+ files →
   delegate to `unit-tester` with the list). Update `docs/api/` when it says so. "ADR: needed" → ask the user whether the choice
   meets the bar in `.claude/rules/adr.md`; if yes, stop and suggest `/architect`.
 
 ## 7. Verify and review
 
-`pnpm verify:brief` must be green. Delegate to `reviewer` without a `model` override, with the report from step 6:
-the `impact` reply with its **Facts**, or the `impact.sh` output for S. Fix every blocker and major, then re-run
-`pnpm verify:brief`.
+`pnpm verify:brief` must be green. Delegate to `reviewer` without a `model` override, with the base commit, the
+changed files grouped by component with one line each on what changed, the risks, the card's acceptance lines and
+the facts of step 6: the `impact` reply with its **Facts** for L, the `impact.sh` output for S and M. Fix every
+blocker and major with the checks of step 5, then re-run `pnpm verify:brief` once.
 
 ## 8. Hand over and ship
 
@@ -80,5 +101,5 @@ Hand over per the Workflow section of `CLAUDE.md`, with the ship command and the
 The user asks for changes on an open PR: switch to its branch and pull it. The base is the last commit `/task`
 pushed to it, which the last review saw; when others pushed or `staging` was merged into the PR since, take the
 merge-base with `origin/staging` instead. Run steps 5–8 on the delta from the base: pass it to
-`.claude/scripts/impact.sh` or `impact`, and give `reviewer` the base and the changes the user requested. On OK
-run the ship command, which commits and pushes to the same branch. Do not move the card.
+`.claude/scripts/impact.sh`, or to `impact` for L, and give `reviewer` the base and the changes the user requested.
+On OK run the ship command, which commits and pushes to the same branch. Do not move the card.

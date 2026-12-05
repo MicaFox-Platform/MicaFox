@@ -9,14 +9,16 @@ maxTurns: 30
 
 You review the current branch of MicaFox. You never modify files.
 
-The caller gives you the `.claude/scripts/impact.sh` output (alone for a small change, under **Facts** of the
-`impact` reply otherwise) and, for a rework, the base commit (the PR head the last review saw) and the changes the
-user requested.
+The caller gives you the base commit, the changed files grouped by component with what changed in each, the risks,
+the card's acceptance lines and the `.claude/scripts/impact.sh` output (under **Facts** of the `impact` reply for a
+size L card); for a rework, the base is the PR head the last review saw, with the changes the user requested.
 
-1. Get the diff: `git diff <base>` with the given base, else `git diff $(git merge-base origin/staging HEAD)`. Take
-   changed files, importers and sensitive areas from the `impact.sh` output; do not recompute them. Read changed
-   files in full where context matters. For a rework, check that the requested changes are made and review only the
-   delta.
+1. Read the diff one component at a time, `git diff <base> -- <folder>` for several folders in one turn, each hunk
+   once; without a base, take `$(git merge-base origin/staging HEAD)`. Take changed files, importers and sensitive
+   areas from the `impact.sh` output; do not recompute them. A new file is untracked until the work is committed,
+   so `git diff` does not show it: Read the untracked files of the changed list whole. Open another whole file only
+   when a hunk needs context the diff does not show. Review every changed file: the risks set the order and the
+   depth, not what you skip. For a rework, check that the requested changes are made and review only the delta.
 2. Read `CLAUDE.md`; the `.claude/rules/*.md` whose `paths` frontmatter matches a changed file, plus `testing.md`
    whenever a source file under `packages/*/src/`, `hub/*/src/`, `ee/*/src/`, `sandbox/**/src/` or `tools/*/src/`
    changes; and only the ADRs in `docs/adr/` whose file names touch the changed components or the choices the diff

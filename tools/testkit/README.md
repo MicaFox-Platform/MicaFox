@@ -2,7 +2,7 @@
 
 The end-to-end test kit and the benchmark of the examples: it starts their apps and one fake hub as real child
 processes and waits on what each prints, and `pnpm bench` measures the SDK's overhead in the Fastify example. Its
-`test/` also checks the scripts of `.github/scripts/`, through `pnpm test:tools`. Private
+`test/` also checks the scripts of `.github/scripts/` and `.claude/scripts/`, through `pnpm test:tools`. Private
 and never published; only the examples (`sandbox/*`, `sandbox/frameworks/*`) depend on it, and ESLint keeps it out
 of `packages/`. It is never built: it exports its TypeScript sources, which Vitest and tsx run as
 they are.
@@ -34,7 +34,11 @@ they are.
   (`pnpm verify`) and the ESLint cache of `pnpm lint`, in throwaway git repositories; `release-github.test.ts`: the tags
   and GitHub Releases of `.github/scripts/release-github.sh`, in a throwaway repository with stubbed `npm` and `gh`;
   `signatures.test.ts`: the commit signature checks of `.github/scripts/check-signatures.sh`, against a stubbed `gh`
-  and in a throwaway repository with SSH-signed commits. `vitest.config.ts` runs them with the other tests of the kit
+  and in a throwaway repository with SSH-signed commits; `lint-changed.test.ts`: the changed-files lint of
+  `.github/scripts/lint-changed.sh` (`pnpm lint:changed`), in a throwaway git repository; `impact.test.ts`: the
+  importers and the report size of `.claude/scripts/impact.sh`, in throwaway git repositories;
+  `session-tokens.test.ts`: the token counts of `.claude/scripts/session-tokens.sh`, over fixture transcripts.
+  `vitest.config.ts` runs them with the other tests of the kit
   but `docker/`, for `pnpm test:tools`, a step of `pnpm verify` and of CI; `pnpm test` never runs them.
 - `docker/` — the container tests of `pnpm test:docker`, run by `vitest.docker.config.ts` only, never by `pnpm test`:
   `compose.test.yaml` locks down every service of `sandbox/compose.yaml` (read-only root filesystem, a writable
