@@ -20,13 +20,14 @@
     "test:watch": "vitest --coverage",
     "test:coverage": "vitest run --coverage",
     "lint": "eslint . --cache --cache-location node_modules/.cache/eslint/ --cache-strategy content && bash .github/scripts/check-structure.sh && bash .github/scripts/check-actions.sh && bash .github/scripts/check-licences.sh",
-    "lint:fix": "eslint . --fix",
+    "lint:changed": "bash .github/scripts/lint-changed.sh",
+    "lint:fix": "eslint . --fix --cache --cache-location node_modules/.cache/eslint/ --cache-strategy content",
     "format": "prettier . --check",
-    "format:fix": "prettier . --write",
+    "format:fix": "prettier . --write --list-different",
     "verify": "bash .github/scripts/verify.sh",
     "verify:brief": "bash .github/scripts/verify.sh --brief",
     "verify:changed": "pnpm --silent lint && pnpm --silent format && pnpm --silent typecheck && pnpm --silent test:changed",
-    "verify:fix": "pnpm lint:fix && pnpm format:fix",
+    "verify:fix": "pnpm --silent lint:fix && pnpm --silent format:fix",
     "version-packages": "changeset version && bash .github/scripts/sync-sdk-version.sh && pnpm format:fix",
     "docker:up": "docker compose -f sandbox/compose.yaml up --build",
     "docker:down": "docker compose -f sandbox/compose.yaml down",
@@ -52,7 +53,7 @@
   "license": "MIT",
   "packageManager": "pnpm@10.26.2",
   "engines": {
-    "node": ">=22"
+    "node": "^22.13.0 || >=24"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
