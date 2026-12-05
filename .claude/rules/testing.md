@@ -22,6 +22,10 @@ floor, not the goal: a line that runs without an assertion about its result is n
 - The failure path: SDK code proves it does not throw into or block the host app. (Node BP 2.8)
 - No test exists only to raise coverage or to restate what the compiler already checks. No assertion repeats the
   arrange step (`expect(hello.type).toBe("hello")` right after writing it) or pins a value to satisfy a lint rule.
+- No tests of test code: a helper, a fake or the fake hub is proven by the tests that run on it. The exception is a
+  helper whose bug would let other tests pass on wrong data or make them depend on the machine, which the tests
+  that run on it cannot show: the reset of the shared test database (`hub/core/test/db/__tests__/`) and the
+  environment the end-to-end tests give their processes (`tools/testkit/src/__tests__/processes.test.ts`).
 - A line no meaningful test can reach is excluded in the root `vitest.config.ts` with a comment saying why, or named
   in the PR hand-over. Never cover it with a hollow test.
 - Before finishing, ask of each test: would it fail if the code under test returned a wrong value? If not, fix it.
@@ -76,7 +80,8 @@ A folder lists only the code it runs; its tests sit one level down, in its own `
 - A sandbox app's end-to-end tests of the whole system, with its own part of the harness: `sandbox/<name>/tests/` or
   `sandbox/frameworks/<name>/tests/` (below). What every example shares, the process runner and the fake hub, lives in
   `tools/testkit/src/`; checks that span the examples, such as their `.env.example` files, and of the
-  repository's CI scripts live in `tools/testkit/test/`.
+  repository's CI scripts live in `tools/testkit/test/`. They test the tooling, not the product: `pnpm test:tools`
+  runs every test of `tools/testkit` but the Docker ones, as a step of `pnpm verify` and of CI, never `pnpm test`.
 
 ## How
 
@@ -86,7 +91,9 @@ A folder lists only the code it runs; its tests sit one level down, in its own `
   when it repeats. No shared mutable fixtures. (Testing BP 1.6, 1.9, 2.7)
 - Mock only at boundaries: transport, time, `node:inspector`, a program a script calls. Never mock the module under
   test. Fake timers, never real waits. (Testing BP 1.5)
-- Assert the outcome (returned value, emitted message, state, log), not that a function was called.
+- Assert the outcome (returned value, emitted message, state, log), not that a function was called. A fake at a
+  boundary records what it was given, and the test asserts the whole record: `toHaveBeenCalledWith` also passes when
+  the event went out twice.
 - Expect errors, do not catch them: `await expect(run()).rejects.toThrow(BreakpointError)`. (Testing BP 1.10)
 - Snapshots only inline and only a few lines long. (Testing BP 1.8)
 
