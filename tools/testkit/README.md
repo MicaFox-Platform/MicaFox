@@ -2,7 +2,7 @@
 
 The end-to-end test kit and the benchmark of the examples: it starts their apps and one fake hub as real child
 processes and waits on what each prints, and `pnpm bench` measures the SDK's overhead in the Fastify example. Its
-`test/` also checks the scripts of `.github/scripts/`. Private
+`test/` also checks the scripts of `.github/scripts/`, through `pnpm test:tools`. Private
 and never published; only the examples (`sandbox/*`, `sandbox/frameworks/*`) depend on it, and ESLint keeps it out
 of `packages/`. It is never built: it exports its TypeScript sources, which Vitest and tsx run as
 they are.
@@ -34,7 +34,8 @@ they are.
   (`pnpm verify`) and the ESLint cache of `pnpm lint`, in throwaway git repositories; `release-github.test.ts`: the tags
   and GitHub Releases of `.github/scripts/release-github.sh`, in a throwaway repository with stubbed `npm` and `gh`;
   `signatures.test.ts`: the commit signature checks of `.github/scripts/check-signatures.sh`, against a stubbed `gh`
-  and in a throwaway repository with SSH-signed commits.
+  and in a throwaway repository with SSH-signed commits. `vitest.config.ts` runs them with the other tests of the kit
+  but `docker/`, for `pnpm test:tools`, a step of `pnpm verify` and of CI; `pnpm test` never runs them.
 - `docker/` — the container tests of `pnpm test:docker`, run by `vitest.docker.config.ts` only, never by `pnpm test`:
   `compose.test.yaml` locks down every service of `sandbox/compose.yaml` (read-only root filesystem, a writable
   `/tmp`, 256 MB, SDK errors only) and reports it healthy once it serves; `stack.ts` starts, follows, stops and
@@ -42,11 +43,12 @@ they are.
   describes each app; `__tests__/containers.test.ts` checks them.
 - `bench/` — the [benchmark](#benchmark) of `pnpm bench`, never run by `pnpm test` or `pnpm verify`: `main.ts` runs the
   rounds and prints the result, `modes.ts` the four modes, `run.ts` one run of one mode, `load.ts` the load generator,
-  `containers.ts` the docker CLI, `measure.ts` the pure part, unit-tested in `__tests__/`.
+  `containers.ts` the docker CLI, `measure.ts` the pure part, unit-tested in `__tests__/` by `pnpm test:tools`.
 - `.env.example` — the hub's port and one breakpoint for each example app.
 
-`readBreakpoints()`, `startCountdown()`, `acceptModules()` and how `onConnection()` answers a `hello` have unit tests in
-`src/fake-hub/__tests__/`; the rest of the kit is proven by the examples' end-to-end tests, which run on it.
+The examples' end-to-end tests run on the code of `src/` and prove it. Only `createEnvironment()` has tests of its own,
+in `src/__tests__/`: CI has none of a developer's `MICAFOX_*`, `HUB_*`, `PORT` or `HOST`, so no end-to-end run there
+would show that one leaks into an app.
 
 An example keeps only its own part of the harness in `tests/harness.ts`: how its apps start and where their
 breakpoints go.

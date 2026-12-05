@@ -1,20 +1,29 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { chainWork, createSlot, settleSlot } from "../slot.js";
 
 const slotOf = () => createSlot({ orgId: "org-1", environmentId: "env-1" });
 
+const ignoreFailure = (): void => undefined;
+
+// One turn of the event loop: every piece of work that could start by now has started
+const nextTurn = (): Promise<void> =>
+  new Promise((resolve) => {
+    setImmediate(resolve);
+  });
+
 describe("a cache slot's work", () => {
   it("runs the pieces one after another, in the order they were added", async () => {
     const slot = slotOf();
     const order: string[] = [];
+    const firstMayEnd = Promise.withResolvers<undefined>();
     chainWork(
       slot,
       async () => {
-        await new Promise((resolve) => setTimeout(resolve, 5));
+        await firstMayEnd.promise;
         order.push("slow first");
       },
-      vi.fn(),
+      ignoreFailure,
     );
     chainWork(
       slot,
@@ -22,9 +31,11 @@ describe("a cache slot's work", () => {
         order.push("then second");
         await Promise.resolve();
       },
-      vi.fn(),
+      ignoreFailure,
     );
 
+    await nextTurn();
+    firstMayEnd.resolve(undefined);
     await settleSlot(slot);
 
     expect(order).toEqual(["slow first", "then second"]);
@@ -39,17 +50,19 @@ describe("a cache slot's work", () => {
         await Promise.resolve();
         done.push("before");
       },
-      vi.fn(),
+      ignoreFailure,
     );
 
     const settled = settleSlot(slot);
+    // Never ends: a slot that waited for it would never settle, and the test would time out
+    const laterMayEnd = Promise.withResolvers<undefined>();
     chainWork(
       slot,
       async () => {
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        await laterMayEnd.promise;
         done.push("after");
       },
-      vi.fn(),
+      ignoreFailure,
     );
     await settled;
 
@@ -59,41 +72,43 @@ describe("a cache slot's work", () => {
   it("hands a failure to its handler and rejects the slot with it as the cause", async () => {
     const slot = slotOf();
     const failure = new Error("database down");
-    const onFailure = vi.fn();
+    const handled: unknown[] = [];
     chainWork(
       slot,
       async () => {
         await Promise.reject(failure);
       },
-      onFailure,
+      (error) => {
+        handled.push(error);
+      },
     );
 
     await expect(settleSlot(slot)).rejects.toMatchObject({ cause: failure });
 
-    expect(onFailure).toHaveBeenCalledWith(failure);
+    expect(handled).toEqual([failure]);
   });
 
   it("goes on with later work after a piece failed", async () => {
     const slot = slotOf();
-    const ran = vi.fn();
+    const ran: string[] = [];
     chainWork(
       slot,
       async () => {
         await Promise.reject(new Error("first"));
       },
-      vi.fn(),
+      ignoreFailure,
     );
     chainWork(
       slot,
       async () => {
-        ran();
+        ran.push("later");
         await Promise.resolve();
       },
-      vi.fn(),
+      ignoreFailure,
     );
 
     await expect(settleSlot(slot)).rejects.toThrow("could not be loaded");
 
-    expect(ran).toHaveBeenCalledTimes(1);
+    expect(ran).toEqual(["later"]);
   });
 });

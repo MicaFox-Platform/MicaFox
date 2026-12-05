@@ -1,11 +1,19 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { readSecretFile, SecretFileTooLargeError } from "../read-secret-file.js";
 
-const folder = mkdtempSync(path.join(tmpdir(), "micafox-secret-"));
+let folder = "";
+
+beforeAll(() => {
+  folder = mkdtempSync(path.join(tmpdir(), "micafox-secret-"));
+});
+
+afterAll(() => {
+  rmSync(folder, { recursive: true, force: true });
+});
 
 describe("readSecretFile", () => {
   it("returns the text of the file", () => {

@@ -35,12 +35,16 @@ empty scaffolds designed in `docs/architecture/hub/`; they are private.
 
 ## Commands
 
-- `pnpm verify` — lint, format check, the open-core check of the basic hub (`test:open-core`), build, typecheck,
-  checks of the packed packages (`test:pack`), tests of the built output, tests with coverage ≥ 80%. The gate; CI
-  runs the same scripts.
+- `pnpm verify` — lint, format check, tests of the tooling (`test:tools`), the open-core check of the basic hub
+  (`test:open-core`), build, typecheck, checks of the packed packages (`test:pack`), tests of the built output, tests
+  with coverage ≥ 80%. The gate; CI runs the same scripts.
 - `pnpm verify:brief` — the same checks with a short report; use it instead of `pnpm verify`.
+- `pnpm verify:changed` — lint, format, typecheck and the tests of `pnpm test` that import a file changed against
+  `origin/staging`; the Stop hook runs it after each turn, with `pnpm test:tools` when the tooling changed. It is not
+  the gate: it misses the end-to-end tests that start `src/` in a child process.
 - `pnpm verify:fix` — auto-fix lint and formatting.
 - `pnpm test <test file paths>` — only the tests you are working on; the full run is part of `verify`.
+  `pnpm test:tools <filter>` for the tests of `tools/testkit`.
 
 Run checks only through `package.json` scripts, never retyped tool commands, so they cannot drift.
 
@@ -59,8 +63,9 @@ Run checks only through `package.json` scripts, never retyped tool commands, so 
   are merged with merge commits, so every commit lands in history.
 - Before carrying out a plan that changes the public API or protocol, or adds a package or dependency, delegate it
   to `critic` and show its points with the plan; the skills above already do this at their own steps.
-- Hand-over: at most 6 lines (what changed, the changeset or why none, checks and coverage, review result, what is
-  left for the user), then the ship command in one `bash` code block, and as the very last line the question
+- Hand-over: only on a tree where `pnpm verify:brief` is green, since the Stop hook checks only what changed; at
+  most 6 lines (what changed, the changeset or why none, checks and coverage, review result, what is left for the
+  user), then the ship command in one `bash` code block, and as the very last line the question
   `Ship it? Answer "yes" and I run the command above and print the PR link.`
 - The ship command is one copyable block, one command per line, each line but the last ending with `&&` so it stops
   at the first failure: one `git add <paths> &&` and one `git commit -m "<subject>" -m "<body>" &&` per commit
@@ -70,8 +75,8 @@ Run checks only through `package.json` scripts, never retyped tool commands, so 
 - Ship only after the user's explicit OK: run exactly that command, then print the PR link as a clickable link.
 - Never merge PRs, push to `main`/`staging` or edit `pnpm-lock.yaml` by hand.
 
-Hooks format every edited file, block git commands that break this flow and run `pnpm verify:brief` before you
-finish; fix what they report instead of arguing with it.
+Hooks format every edited file, block git commands that break this flow and run `pnpm verify:changed` before you
+finish a turn; fix what they report instead of arguing with it.
 
 ## Hard rules
 

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { NOW, rowOf } from "../../../../test/breakpoints/breakpoint-row.js";
 import type { BreakpointCache } from "../../cache/index.js";
@@ -24,10 +24,26 @@ const statusOf = (breakpointId: string, status = "active"): Record<string, unkno
 });
 const WIRE = `${ROW.id}.2`;
 
+/** What the intake sent to the hub and to the flush, in order. */
+interface Recorded {
+  /** The organization of each transaction a bump opened. */
+  bumps: string[];
+  published: unknown[];
+  resent: Array<[environmentId: string, module: string]>;
+  warnings: Array<{ key: string; fields: Record<string, unknown>; message: string }>;
+  /** How many times the intake told the flush that a status was recorded. */
+  changes: number;
+}
+
 const setup = (rows = [ROW], bump: () => Promise<unknown> = async () => await Promise.resolve({ generation: 3 })) => {
   const store = createStatusStore();
-  const changed = vi.fn();
-  const flush: StatusFlush = { changed, stop: vi.fn() };
+  const recorded: Recorded = { bumps: [], published: [], resent: [], warnings: [], changes: 0 };
+  const flush: StatusFlush = {
+    changed: () => {
+      recorded.changes += 1;
+    },
+    stop: () => undefined,
+  };
   const removedListeners: Array<(environmentId: string, breakpointId: string) => void> = [];
   const cache: BreakpointCache = {
     ready: async () => {
@@ -39,26 +55,35 @@ const setup = (rows = [ROW], bump: () => Promise<unknown> = async () => await Pr
     onRemoved: (listener) => {
       removedListeners.push(listener);
     },
-    stop: vi.fn(),
+    stop: () => undefined,
   };
   const access = {
-    forOrg: vi.fn(bump) as never,
-    publish: vi.fn(),
+    // Never runs the transaction: it answers with what `bump` gives, as the generation's update would
+    forOrg: (async (orgId: string) => {
+      recorded.bumps.push(orgId);
+      return await bump();
+    }) as never,
+    publish: (event: unknown) => {
+      recorded.published.push(event);
+    },
     sdk: {
-      resend: vi.fn(async () => {
+      resend: async (environmentId: string, module: string) => {
+        recorded.resent.push([environmentId, module]);
         await Promise.resolve();
-      }),
+      },
     },
     now: () => NOW,
-    warnCollapsed: vi.fn(),
+    warnCollapsed: (key: string, fields: Record<string, unknown>, message: string) => {
+      recorded.warnings.push({ key, fields, message });
+    },
   };
   const intake = createIntake({ access, cache, store, flush });
-  return { intake, store, changed, access, removedListeners };
+  return { intake, store, recorded, removedListeners };
 };
 
 describe("taking in a status", () => {
   it("keeps the latest status of the breakpoint on the instance and asks for it to be written", () => {
-    const { intake, store, changed } = setup();
+    const { intake, store, recorded } = setup();
 
     intake.onStatus(SESSION, statusOf(WIRE, "error"));
 
@@ -68,7 +93,7 @@ describe("taking in a status", () => {
       updatedAtMs: NOW,
       orgId: ROW.orgId,
     });
-    expect(changed).toHaveBeenCalledTimes(1);
+    expect(recorded.changes).toBe(1);
   });
 
   it("drops a status of a malformed id and counts it", () => {
@@ -123,14 +148,14 @@ describe("taking in a status", () => {
   });
 
   it("ignores a status of an older generation than the stored one, without counting it as a drop", () => {
-    const { intake, store, changed } = setup();
+    const { intake, store, recorded } = setup();
     intake.onStatus(SESSION, statusOf(WIRE, "active"));
-    changed.mockClear();
 
     intake.onStatus(SESSION, statusOf(`${ROW.id}.1`, "error"));
 
     expect(store.get(ROW.environmentId, ROW.id, "checkout-7d9f")?.status).toBe("active");
-    expect(changed).not.toHaveBeenCalled();
+    // The change of the first status only
+    expect(recorded.changes).toBe(1);
     expect(Object.values(intake.drops())).toEqual([0, 0, 0, 0]);
   });
 
@@ -148,61 +173,69 @@ describe("taking in a status", () => {
 
 describe("an expired status", () => {
   it("bumps the generation, tells the screens and resends, when time is left", async () => {
-    const { intake, access } = setup();
+    const { intake, recorded } = setup();
 
     intake.onStatus(SESSION, statusOf(WIRE, "expired"));
     await intake.idle();
 
-    expect(access.publish).toHaveBeenCalledWith({
-      type: "debugger.breakpoint.changed",
-      orgId: ROW.orgId,
-      environmentId: ROW.environmentId,
-      data: { breakpointId: ROW.id, environmentId: ROW.environmentId },
+    expect({ published: recorded.published, resent: recorded.resent }).toEqual({
+      published: [
+        {
+          type: "debugger.breakpoint.changed",
+          orgId: ROW.orgId,
+          environmentId: ROW.environmentId,
+          data: { breakpointId: ROW.id, environmentId: ROW.environmentId },
+        },
+      ],
+      resent: [[ROW.environmentId, "debugger"]],
     });
-    expect(access.sdk.resend).toHaveBeenCalledWith(ROW.environmentId, "debugger");
   });
 
   it("bumps a breakpoint once for the statuses of many instances", async () => {
-    const { intake, access } = setup();
+    const { intake, recorded } = setup();
 
     intake.onStatus(SESSION, statusOf(WIRE, "expired"));
     intake.onStatus({ ...SESSION, instanceId: "checkout-a1b2" }, statusOf(WIRE, "expired"));
     await intake.idle();
 
-    expect(access.forOrg).toHaveBeenCalledTimes(1);
+    expect(recorded.bumps).toEqual([ROW.orgId]);
   });
 
   it("leaves the generation when the breakpoint is within 5 s of its end", async () => {
-    const { intake, access } = setup([rowOf({ id: ROW.id, generation: 2, expiresAt: new Date(NOW + 5000) })]);
+    const { intake, recorded } = setup([rowOf({ id: ROW.id, generation: 2, expiresAt: new Date(NOW + 5000) })]);
 
     intake.onStatus(SESSION, statusOf(WIRE, "expired"));
     await intake.idle();
 
-    expect(access.forOrg).not.toHaveBeenCalled();
+    expect(recorded.bumps).toEqual([]);
   });
 
   it("tells nobody when a change made at the same time already moved the generation", async () => {
-    const { intake, access } = setup([ROW], async () => {
+    const { intake, recorded } = setup([ROW], async () => {
       await Promise.resolve(undefined);
     });
 
     intake.onStatus(SESSION, statusOf(WIRE, "expired"));
     await intake.idle();
 
-    expect([access.publish.mock.calls, access.sdk.resend.mock.calls]).toEqual([[], []]);
+    expect({ published: recorded.published, resent: recorded.resent }).toEqual({ published: [], resent: [] });
   });
 
   it("warns, and throws nothing, when the bump cannot be written", async () => {
-    const { intake, access } = setup([ROW], async () => await Promise.reject(new Error("database down")));
+    const { intake, recorded } = setup([ROW], async () => await Promise.reject(new Error("database down")));
 
     intake.onStatus(SESSION, statusOf(WIRE, "expired"));
     await intake.idle();
 
-    expect(access.warnCollapsed).toHaveBeenCalledWith(
-      "debugger.bump-failed",
-      expect.objectContaining({ environmentId: ROW.environmentId }),
-      "debugger.bump-failed",
-    );
-    expect(access.publish).not.toHaveBeenCalled();
+    expect({ warnings: recorded.warnings, published: recorded.published }).toMatchObject({
+      warnings: [
+        {
+          key: "debugger.bump-failed",
+          fields: { environmentId: ROW.environmentId },
+          message: "debugger.bump-failed",
+        },
+      ],
+      published: [],
+    });
   });
 });

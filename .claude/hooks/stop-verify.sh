@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# Stop: Claude may finish only when `pnpm verify` is green, run as `verify:brief` for a short report (`format` alone
-# for Markdown-only changes).
-# Silent when green, when nothing changed against staging, or when the tree equals the last green run.
+# Stop: Claude may end a turn only when `pnpm verify:changed` is green: lint, format, typecheck and the tests of
+# `pnpm test` that import a changed file (`format` alone for Markdown-only changes), and `pnpm test:tools` when the
+# tooling changed. It misses the end-to-end tests that start `src/` in a child process; the full `pnpm verify`, as CI
+# runs it, comes before the hand-over and in pre-push, so a turn does not pay for the bundling, the packs, the built
+# output and coverage.
+# Silent when green, when nothing changed against staging, or when the tree equals the last green full run.
 set -uo pipefail
 
 input=$(cat)
@@ -19,13 +22,18 @@ changed=$({
 # The record `pnpm verify` keeps of the last green tree, shared with the pre-push hook
 bash .github/scripts/verify-cache.sh check && exit 0
 
-# A green `verify:brief` records the tree itself; `format` alone does not, so a push still runs the full verify
-if grep -qvE '\.md$' <<<"$changed"; then script=verify:brief; else script=format; fi
-if out=$(pnpm --silent "$script" 2>&1); then
-  exit 0
-fi
-{
-  echo "pnpm $script is red, fix it before finishing:"
-  head -n 50 <<<"$out"
-} >&2
-exit 2
+# None records the tree as green: only a full `pnpm verify` does, so a push still runs it
+scripts=(format)
+grep -qvE '\.md$' <<<"$changed" && scripts=(verify:changed)
+grep -E '^(\.github/scripts|\.githooks|tools/testkit)/' <<<"$changed" | grep -qvE '\.md$' && scripts+=(test:tools)
+for script in "${scripts[@]}"; do
+  out=$(pnpm --silent "$script" 2>&1) && continue
+  # The steps stop at the first failure, so the end of the output is the failing step's own report; the start holds
+  # the warnings of the steps before it, some a whole minified file long
+  {
+    echo "pnpm $script is red, fix it before finishing; the end of its output:"
+    tail -n 50 <<<"$out" | cut -c 1-400
+  } >&2
+  exit 2
+done
+exit 0

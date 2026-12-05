@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Remembers the working tree of the last green `pnpm verify`, so the hooks that require a green verify (pre-push and
-# the Claude Code Stop hook) do not run it again on the same tree. The key covers the Node version and the content of
+# Remembers the working tree of the last green `pnpm verify`, so the pre-push hook does not run it again on the same
+# tree and the Claude Code Stop hook skips its quick check there. The key covers the Node version and the content of
 # the working tree, tracked and untracked files alike: any edit or other Node version means a full run, while a commit
 # of what was checked does not, since verify checks the working tree, not a commit.
 #

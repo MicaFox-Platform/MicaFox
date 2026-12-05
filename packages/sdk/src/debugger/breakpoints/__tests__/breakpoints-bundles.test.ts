@@ -161,9 +161,14 @@ describe("Breakpoints in chunks of a bundle", () => {
     const second = test.fixtures.loadCheckout(writeServer("dist/chunks/second.cjs").script);
 
     test.apply({ id: "bp-1", file: test.fixtures.file("src/checkout.ts"), line: 4 });
-    await vi.waitFor(() => {
-      expect(test.sent.at(-1)?.status).toBe("active");
-    });
+    // Both maps are read from disk: vi.waitFor's own 1 s would fail a test on a busy machine that is only slow. 4 s
+    // stays under the SDK tests' 5 s timeout, so a miss fails on this assertion, not on a bare timeout
+    await vi.waitFor(
+      () => {
+        expect(test.sent.at(-1)?.status).toBe("active");
+      },
+      { timeout: 4000 },
+    );
     first.total(TWO_ITEMS);
     second.total(TWO_ITEMS);
 
@@ -187,7 +192,13 @@ describe("Breakpoints in chunks of a bundle", () => {
     const other = writeBundle(test.fixtures, "dist/chunks/other.cjs", { modules: modulesOf(["cart", CART_MODULE]) });
     test.fixtures.loadCheckout(other.script);
     await test.waitForLine("debug", SEARCHED);
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // Reads run one at a time, those by name first: a read of `short` that `other` queued ends before the search
+    // of this bundle does
+    const barrier = writeBundle(test.fixtures, "dist/chunks/barrier.cjs", {
+      modules: modulesOf(["cart", CART_MODULE]),
+    });
+    test.fixtures.loadCheckout(barrier.script);
+    await test.waitForLine("debug", SEARCHED);
 
     expect(test.messagesAt("debug").filter((line) => line.startsWith(LOADED)).length).toBe(2);
   });
