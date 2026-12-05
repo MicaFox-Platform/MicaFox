@@ -73,6 +73,11 @@ pnpm dev          → every package and the demo app in watch mode (tsx --watch)
 pnpm build        → build every package to dist/ (ES modules in dist/esm, CommonJS in dist/cjs), dependencies first
 pnpm typecheck    → typecheck every package, then the root files and tests
 pnpm test         → one Vitest run over all packages; pnpm test <paths> runs only those test files
+pnpm test:changed → the tests of pnpm test that import a file changed against origin/staging, committed or not;
+                    all of them when a package.json or a Vitest config changed
+pnpm test:tools   → the tests of the tooling, every test of tools/testkit but the Docker ones: the scripts of
+                    .github/scripts, the benchmark's pure part, the environment of the end-to-end processes;
+                    pnpm test:tools <filter> runs only matching files
 pnpm lint         → one ESLint run over the repo, then the folder, action and licence checks; ESLint keeps a cache in
                     node_modules/.cache/eslint/, so a second run lints only the files that changed
 pnpm format       → one Prettier check over the repo
@@ -82,10 +87,12 @@ pnpm test:build   → tests of the built output: packages loaded with import and
 pnpm test:pack    → pack each package under packages/ as npm would receive it and check the tarball: no src/ or
                     tests, README.md and LICENSE, exports and workspace ranges, publint and Are the Types Wrong;
                     run pnpm build first
-pnpm verify       → two lanes at the same time: lint → format, and test:open-core → build → typecheck → test:pack →
-                    test:build → test:coverage (≥ 80%); the first failure stops both; a green run is recorded for its
-                    tree, see On your machine
+pnpm verify       → two lanes at the same time: lint → format → test:tools, and test:open-core → build → typecheck →
+                    test:pack → test:build → test:coverage (≥ 80%); the first failure stops both; a green run is
+                    recorded for its tree, see On your machine
 pnpm verify:brief → the same steps, one line per green step and the start and end of a failure (for AI agents)
+pnpm verify:changed → lint, format, typecheck and pnpm test:changed, one after another: a quick check of a change
+                    that records nothing; the Claude Code Stop hook runs it, see AI agents
 pnpm verify:fix   → auto-fix lint and formatting
 pnpm docker:up    → optional, needs Docker: build an image per example app and start them with the fake hub
 pnpm docker:down  → stop and remove them
@@ -110,7 +117,8 @@ stack afterwards, also after a failure. `NODE_IMAGE=node:22-alpine pnpm test:doc
   as `packages/<name>/test/` or `hub/<name>/test/`, or in `sandbox/<name>/tests/` and
   `sandbox/frameworks/<name>/tests/` for the whole system; the configs package keeps all
   its tests there, and `tools/testkit/test/` the checks of the examples' `.env.example` files and Docker setup and
-  of the changeset checks of CI.
+  of the scripts of `.github/scripts/`. Those test the tooling, not the product: `pnpm test:tools` runs them, as a
+  step of `pnpm verify` and of CI, never `pnpm test`.
   Coverage of `packages/*/src`, `hub/*/src` and `ee/*/src` must stay ≥ 80% in lines, branches and functions; a line
   no meaningful test can reach is excluded in `vitest.config.ts` with the reason, never covered by a hollow test.
 - Test behavior through the public surface. Mock only at the boundaries: the WebSocket, time and `node:inspector`.
@@ -258,8 +266,9 @@ git commit ──▶ commit-msg ──▶ git push ──▶ pre-push ──▶ 
 
 - `pnpm verify` runs the lanes listed in the `verifyLanes` field of `package.json`, each a list of script names
   (`.github/scripts/verify.sh`, which `verify:brief` shares). The scripts of a lane run one after another; the lanes
-  run at the same time, and the first failure stops them all. Lint and format do not need `dist/`, so they run beside
-  the chain that writes it; `typecheck` stays in the chain, since it builds the same `dist/` as `build`. Each step is
+  run at the same time, and the first failure stops them all. Lint, format and the tests of the tooling do not need
+  `dist/`, so they run beside the chain that writes it; `typecheck` stays in the chain, since it builds the same
+  `dist/` as `build`. Each step is
   shown as it starts (`▶ build`) and, as soon as it ends, with its time and all of its output, whole, so the lanes do
   not interleave; `verify:brief` shows no start, one line per green step and the first 40 and last 3 lines of a
   failing one.
@@ -291,7 +300,7 @@ legs pass. Steps, in order:
 | Linter, Formatter | `pnpm lint` or `pnpm format` fails                                                                                                                                       |
 | Open-core check   | `pnpm test:open-core` finds a module of `ee/` in the basic hub's bundle                                                                                                  |
 | Build … Tests     | `pnpm build`, `pnpm typecheck` or `pnpm test` fails; coverage is checked once                                                                                            |
-| Tests of the …    | `pnpm test:pack` fails on a tarball, or `pnpm test:build` on the build                                                                                                   |
+| Tests of the …    | `pnpm test:tools` fails on a script, `pnpm test:pack` on a tarball, or `pnpm test:build` on the build                                                                    |
 
 Only the Node 22.13 leg runs the name steps, the signature step, the changeset steps, the linter, the formatter, the
 open-core check, the typecheck and the coverage run (`pnpm test:coverage`): none of them depends on the Node version.
@@ -332,14 +341,17 @@ forks wait for a maintainer to approve their CI run.
 
 Claude Code runs these hooks from [.claude/settings.json](../.claude/settings.json) on top of the checks above:
 
-| Hook             | Runs                      | Does                                                                     |
-| ---------------- | ------------------------- | ------------------------------------------------------------------------ |
-| `guard-git.sh`   | before each shell command | blocks bad branch names, work on `main`/`staging`, merges                |
-| `format-file.sh` | after each file edit      | runs Prettier and `eslint --fix` on the file, reports what is left       |
-| `stop-verify.sh` | before the agent finishes | requires a green `pnpm verify:brief` (`format` if only Markdown changed) |
+| Hook             | Runs                         | Does                                                                       |
+| ---------------- | ---------------------------- | -------------------------------------------------------------------------- |
+| `guard-git.sh`   | before each shell command    | blocks bad branch names, work on `main`/`staging`, merges                  |
+| `format-file.sh` | after each file edit         | runs Prettier and `eslint --fix` on the file, reports what is left         |
+| `stop-verify.sh` | before the agent ends a turn | requires a green `pnpm verify:changed` (`format` if only Markdown changed) |
 
-Like `pre-push`, `stop-verify.sh` skips the run on a tree `pnpm verify` already passed on. Agents are also denied
-force-pushes, `gh pr merge` and edits to `pnpm-lock.yaml`.
+`stop-verify.sh` checks only what changed, with `pnpm test:tools` when the tooling did, so a turn does not pay for the
+bundling, the packs, the built output and the coverage run. It misses the end-to-end tests that start `src/` in a
+child process: an agent hands its work over only after a green `pnpm verify:brief`, and `pre-push` runs the full
+`pnpm verify` as CI does. Like `pre-push`, it skips the run on a tree `pnpm verify` already passed on. Agents are also
+denied force-pushes, `gh pr merge` and edits to `pnpm-lock.yaml`.
 
 ## Releasing
 

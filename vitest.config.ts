@@ -12,7 +12,7 @@ export default defineConfig({
       "ee/*/vitest.config.ts",
       "sandbox/*/vitest.config.ts",
       "sandbox/frameworks/*/vitest.config.ts",
-      "tools/*/vitest.config.ts",
+      // tools/testkit's tests check the tooling, not the product: `pnpm test:tools` runs them
     ],
     coverage: {
       provider: "v8",

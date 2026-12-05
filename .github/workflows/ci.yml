@@ -145,6 +145,10 @@ jobs:
         if: ${{ !matrix.primary }}
         run: pnpm test
 
+      # The tests of tools/testkit, such as those of .github/scripts: a step of `pnpm verify` too, never of `pnpm test`
+      - name: Tests of the tooling
+        run: pnpm test:tools
+
       # Packs each package under packages/ as npm would receive it and lints the tarball, so it follows the build
       - name: Tests of the packed packages
         run: pnpm test:pack
