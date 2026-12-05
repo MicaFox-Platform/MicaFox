@@ -86,8 +86,9 @@ While you work, check with `pnpm lint:changed`, `pnpm typecheck` and `pnpm test 
 
 `pnpm verify:brief` must be green. Delegate to `reviewer` without a `model` override, with the base commit, the
 changed files grouped by component with one line each on what changed, the risks, the card's acceptance lines and
-the facts of step 6: the `impact` reply with its **Facts** for L, the `impact.sh` output for S and M. Fix every
-blocker and major with the checks of step 5, then re-run `pnpm verify:brief` once.
+the facts of step 6: the `impact` reply with its **Facts** for L, the `impact.sh` output for S and M. A reviewer
+that stopped at its turn limit without a report gets a message (SendMessage) to reply now with what it found; never
+start a second one. Fix every blocker and major with the checks of step 5, then re-run `pnpm verify:brief` once.
 
 ## 8. Hand over and ship
 
