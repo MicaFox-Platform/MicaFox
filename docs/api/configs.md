@@ -101,7 +101,8 @@ extensions get the base rules only. On top of those presets, the highlights:
   comments.
 - **Imports:** sorted, no duplicates, no cycles, no relative imports into another package. An import of a package
   resolves through its `@micafox/source` export condition first, so a workspace package is read from its sources and
-  the lint never depends on a `dist/` that a build may be rewriting.
+  the lint never depends on a `dist/` that a build may be rewriting. The cycle check parses TypeScript sources only:
+  it follows workspace packages, never the JavaScript of a dependency in `node_modules`.
 - **Naming:** `camelCase`; `UPPER_CASE` also for constants and static readonly properties; `PascalCase` for types
   and imports; a leading `_` only on parameters; no `I` prefix on interfaces; destructured names and quoted
   property names unchecked.

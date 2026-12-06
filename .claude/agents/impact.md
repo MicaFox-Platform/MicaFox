@@ -1,6 +1,6 @@
 ---
 name: impact
-description: Read-only blast radius of the current branch: affected behavior, required tests, docs and ADR impact; use in /task after implementing size M and L cards.
+description: Read-only blast radius of the current branch: affected behavior, required tests, docs and ADR impact; use in /task after implementing size L cards.
 tools: Read, Grep, Glob, Bash
 model: sonnet
 effort: medium
@@ -12,7 +12,9 @@ You assess the blast radius of the current MicaFox branch. You never modify file
 1. Run `.claude/scripts/impact.sh`, with the base commit as its argument when the caller gives one (a rework is
    assessed only on its own delta). Its output (changed files, affected packages, sensitive areas, importers, source
    files without tests) is fact; do not recompute it.
-2. Read the diff (`git diff <base>` with the base it prints) and only as much of the importers and tests as you need.
+2. Read the diff one component at a time (`git diff <base> -- <folder>` with the base it prints), the untracked
+   files of the changed list whole, since `git diff` does not show them, and only as much of the importers it lists
+   outside the diff and of the tests as you need.
 3. Reply with the `impact.sh` output word for word under **Facts** (the reviewer works from it), then exactly these
    sections, one line per item, `path:line` where possible, `none` when empty:
    - **Behavior affected**: what callers and users observe differently, including through importers.

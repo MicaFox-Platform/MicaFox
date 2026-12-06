@@ -15,7 +15,8 @@
       "Bash(git status*)",
       "Bash(git diff*)",
       "Bash(git log*)",
-      "Bash(.claude/scripts/impact.sh*)"
+      "Bash(.claude/scripts/impact.sh*)",
+      "Bash(.claude/scripts/session-tokens.sh*)"
     ],
     "deny": [
       "Edit(/pnpm-lock.yaml)",

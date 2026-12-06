@@ -42,8 +42,10 @@ export default [
       "import-x": importX,
     },
     settings: {
-      // import-x reads only JavaScript by default, so import-x/no-cycle would never follow an import into a source
-      "import-x/extensions": [".ts", ".tsx", ".js", ".mjs", ".cjs"],
+      // The files import-x parses, to follow imports for import-x/no-cycle: TypeScript sources, of this package and of
+      // the workspace packages it imports, never the JavaScript of a dependency. That code cannot import back, and a
+      // minified bundle can overflow the parser, which import-x then prints whole
+      "import-x/extensions": [".ts", ".tsx"],
       "import-x/resolver-next": [
         createNodeResolver({
           // A workspace package resolves to its sources, as tsc's customConditions do, never to its dist/: a build

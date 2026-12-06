@@ -42,7 +42,9 @@ empty scaffolds designed in `docs/architecture/hub/`; they are private.
 - `pnpm verify:changed` — lint, format, typecheck and the tests of `pnpm test` that import a file changed against
   `origin/staging`; the Stop hook runs it after each turn, with `pnpm test:tools` when the tooling changed. It is not
   the gate: it misses the end-to-end tests that start `src/` in a child process.
-- `pnpm verify:fix` — auto-fix lint and formatting.
+- `pnpm verify:fix` — auto-fix lint and formatting; prints only the files it rewrote and the problems left.
+- `pnpm lint:changed` — ESLint and Prettier on the files changed against `origin/staging`, then the folder check:
+  the lint while you work. Rules across files wait for `verify`.
 - `pnpm test <test file paths>` — only the tests you are working on; the full run is part of `verify`.
   `pnpm test:tools <filter>` for the tests of `tools/testkit`.
 

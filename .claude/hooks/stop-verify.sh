@@ -25,7 +25,8 @@ bash .github/scripts/verify-cache.sh check && exit 0
 # None records the tree as green: only a full `pnpm verify` does, so a push still runs it
 scripts=(format)
 grep -qvE '\.md$' <<<"$changed" && scripts=(verify:changed)
-grep -E '^(\.github/scripts|\.githooks|tools/testkit)/' <<<"$changed" | grep -qvE '\.md$' && scripts+=(test:tools)
+grep -E '^(\.github/scripts|\.githooks|\.claude/scripts|tools/testkit)/' <<<"$changed" | grep -qvE '\.md$' &&
+  scripts+=(test:tools)
 for script in "${scripts[@]}"; do
   out=$(pnpm --silent "$script" 2>&1) && continue
   # The steps stop at the first failure, so the end of the output is the failing step's own report; the start holds

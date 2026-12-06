@@ -80,8 +80,9 @@ A folder lists only the code it runs; its tests sit one level down, in its own `
 - A sandbox app's end-to-end tests of the whole system, with its own part of the harness: `sandbox/<name>/tests/` or
   `sandbox/frameworks/<name>/tests/` (below). What every example shares, the process runner and the fake hub, lives in
   `tools/testkit/src/`; checks that span the examples, such as their `.env.example` files, and of the
-  repository's CI scripts live in `tools/testkit/test/`. They test the tooling, not the product: `pnpm test:tools`
-  runs every test of `tools/testkit` but the Docker ones, as a step of `pnpm verify` and of CI, never `pnpm test`.
+  repository's scripts (`.github/scripts/`, `.claude/scripts/`) live in `tools/testkit/test/`. They test the
+  tooling, not the product: `pnpm test:tools` runs every test of `tools/testkit` but the Docker ones, as a step of
+  `pnpm verify` and of CI, never `pnpm test`.
 
 ## How
 

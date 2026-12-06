@@ -54,7 +54,9 @@ AGPL-3.0-only, where an outside pull request needs a signed CLA. Nothing imports
 
 ## Setup
 
-Development requires Node.js ≥ 22.13 and pnpm 10; the published packages support Node.js ≥ 22.
+Development requires Node.js 22.13 or later in 22.x, or 24 or later (`.nvmrc` picks 24), and pnpm 10; the published
+packages support Node.js ≥ 22. ESLint 10 does not support the odd releases in between, and Node 23 prints
+experimental warnings into every test run.
 
 ```sh
 git clone https://github.com/MicaFox-Platform/MicaFox.git
@@ -76,10 +78,14 @@ pnpm test         → one Vitest run over all packages; pnpm test <paths> runs o
 pnpm test:changed → the tests of pnpm test that import a file changed against origin/staging, committed or not;
                     all of them when a package.json or a Vitest config changed
 pnpm test:tools   → the tests of the tooling, every test of tools/testkit but the Docker ones: the scripts of
-                    .github/scripts, the benchmark's pure part, the environment of the end-to-end processes;
+                    .github/scripts and .claude/scripts, the benchmark's pure part, the environment of the
+                    end-to-end processes;
                     pnpm test:tools <filter> runs only matching files
 pnpm lint         → one ESLint run over the repo, then the folder, action and licence checks; ESLint keeps a cache in
                     node_modules/.cache/eslint/, so a second run lints only the files that changed
+pnpm lint:changed → ESLint and Prettier on the files changed against origin/staging only, committed or not and
+                    untracked, then the folder check, and the action or licence check when a workflow or a manifest
+                    changed: a check in seconds while you work; rules across files wait for pnpm verify
 pnpm format       → one Prettier check over the repo
 pnpm test:open-core → build the basic hub (EE=false) and fail on any module of ee/ in its bundle
 pnpm test:build   → tests of the built output: packages loaded with import and require(), sandbox/formats
@@ -93,7 +99,7 @@ pnpm verify       → two lanes at the same time: lint → format → test:tools
 pnpm verify:brief → the same steps, one line per green step and the start and end of a failure (for AI agents)
 pnpm verify:changed → lint, format, typecheck and pnpm test:changed, one after another: a quick check of a change
                     that records nothing; the Claude Code Stop hook runs it, see AI agents
-pnpm verify:fix   → auto-fix lint and formatting
+pnpm verify:fix   → auto-fix lint and formatting; prints only the files Prettier rewrote and the problems left
 pnpm docker:up    → optional, needs Docker: build an image per example app and start them with the fake hub
 pnpm docker:down  → stop and remove them
 pnpm test:docker  → optional, needs Docker: the container tests of every example app; NODE_IMAGE picks the base image
@@ -117,8 +123,8 @@ stack afterwards, also after a failure. `NODE_IMAGE=node:22-alpine pnpm test:doc
   as `packages/<name>/test/` or `hub/<name>/test/`, or in `sandbox/<name>/tests/` and
   `sandbox/frameworks/<name>/tests/` for the whole system; the configs package keeps all
   its tests there, and `tools/testkit/test/` the checks of the examples' `.env.example` files and Docker setup and
-  of the scripts of `.github/scripts/`. Those test the tooling, not the product: `pnpm test:tools` runs them, as a
-  step of `pnpm verify` and of CI, never `pnpm test`.
+  of the scripts of `.github/scripts/` and `.claude/scripts/`. Those test the tooling, not the product:
+  `pnpm test:tools` runs them, as a step of `pnpm verify` and of CI, never `pnpm test`.
   Coverage of `packages/*/src`, `hub/*/src` and `ee/*/src` must stay ≥ 80% in lines, branches and functions; a line
   no meaningful test can reach is excluded in `vitest.config.ts` with the reason, never covered by a hollow test.
 - Test behavior through the public surface. Mock only at the boundaries: the WebSocket, time and `node:inspector`.
@@ -344,7 +350,7 @@ Claude Code runs these hooks from [.claude/settings.json](../.claude/settings.js
 | Hook             | Runs                         | Does                                                                       |
 | ---------------- | ---------------------------- | -------------------------------------------------------------------------- |
 | `guard-git.sh`   | before each shell command    | blocks bad branch names, work on `main`/`staging`, merges                  |
-| `format-file.sh` | after each file edit         | runs Prettier and `eslint --fix` on the file, reports what is left         |
+| `format-file.sh` | after each Edit or Write     | runs Prettier and `eslint --fix` on the file, reports what is left         |
 | `stop-verify.sh` | before the agent ends a turn | requires a green `pnpm verify:changed` (`format` if only Markdown changed) |
 
 `stop-verify.sh` checks only what changed, with `pnpm test:tools` when the tooling did, so a turn does not pay for the
@@ -352,6 +358,10 @@ bundling, the packs, the built output and the coverage run. It misses the end-to
 child process: an agent hands its work over only after a green `pnpm verify:brief`, and `pre-push` runs the full
 `pnpm verify` as CI does. Like `pre-push`, it skips the run on a tree `pnpm verify` already passed on. Agents are also
 denied force-pushes, `gh pr merge` and edits to `pnpm-lock.yaml`.
+
+`.claude/scripts/session-tokens.sh <session id>` prints the tokens a Claude Code session and its subagents used: API
+calls, input split by the prompt cache, output and the largest context. Compare `/task` runs of similar cards with it
+before and after a change to the workflow.
 
 ## Releasing
 

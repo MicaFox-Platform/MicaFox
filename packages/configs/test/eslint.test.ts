@@ -2,7 +2,7 @@ import { ESLint, type Linter } from "eslint";
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import config from "../eslint/index.js";
 
@@ -29,19 +29,30 @@ const FIXTURES: Record<string, string> = {
   "button.test.tsx": 'import { it } from "vitest";\n\nit.skip("renders", () => {\n  void 0;\n});\n',
   "ring-a.ts": 'import { b } from "./ring-b.js";\n\nexport const a = (): number => b();\n',
   "ring-b.ts": 'import { a } from "./ring-a.js";\n\nexport const b = (): number => a();\n',
-  // A workspace package that is not built: only its sources, through the source condition, close the cycle
-  "cycle.ts": 'import { total } from "orders";\n\nexport const count = (): number => total();\n',
+  // Two workspace packages that are not built and import each other by name: only their sources, through the source
+  // condition, close the cycle, and each lies outside the other's package
+  "packages/shop/package.json": JSON.stringify({
+    name: "shop",
+    type: "module",
+    exports: { ".": { "@micafox/source": "./src/cart.ts", default: "./dist/index.js" } },
+  }),
+  "packages/shop/src/cart.ts": 'import { total } from "orders";\n\nexport const count = (): number => total();\n',
   "packages/orders/package.json": JSON.stringify({
     name: "orders",
     type: "module",
     exports: { ".": { "@micafox/source": "./src/index.ts", default: "./dist/index.js" } },
   }),
-  "packages/orders/src/index.ts":
-    'import { count } from "../../../cycle.js";\n\nexport const total = (): number => count();\n',
+  "packages/orders/src/index.ts": 'import { count } from "shop";\n\nexport const total = (): number => count();\n',
+  // A dependency whose file no parser reads, as a minified bundle can overflow one
+  "vendored.ts": 'import { packed } from "packed";\n\nexport const unpacked: unknown = packed;\n',
+  "node_modules/packed/package.json": JSON.stringify({ name: "packed", type: "module", exports: "./index.js" }),
+  "node_modules/packed/index.js": "export const packed = {;\n",
 };
 
 let dir: string;
 let results: Map<string, Linter.LintMessage[]>;
+// What the lint printed through console.warn, where import-x prints a file it fails to parse whole
+let warnings: string[];
 
 const rulesIn = (file: string): Array<string | null> =>
   (results.get(file) ?? []).map((message) => message.ruleId).filter((ruleId) => ruleId !== null);
@@ -50,13 +61,21 @@ beforeAll(async () => {
   // The real path, as the resolver gives it: macOS reaches its temporary folder through a symlink
   dir = await realpath(await mkdtemp(path.join(os.tmpdir(), "micafox-eslint-")));
   await mkdir(path.join(dir, "packages", "orders", "src"), { recursive: true });
-  await mkdir(path.join(dir, "node_modules"));
+  await mkdir(path.join(dir, "packages", "shop", "src"), { recursive: true });
+  await mkdir(path.join(dir, "node_modules", "packed"), { recursive: true });
   await Promise.all(Object.entries(FIXTURES).map(([file, text]) => writeFile(path.join(dir, file), text)));
-  // As pnpm links a workspace package
+  // As pnpm links workspace packages
   await symlink(path.join(dir, "packages", "orders"), path.join(dir, "node_modules", "orders"));
+  await symlink(path.join(dir, "packages", "shop"), path.join(dir, "node_modules", "shop"));
   const eslint = new ESLint({ cwd: dir, overrideConfigFile: true, overrideConfig: config });
-  const lintResults = await eslint.lintFiles(["*.ts", "*.tsx"]);
-  results = new Map(lintResults.map((result) => [path.basename(result.filePath), result.messages]));
+  const warn = vi.spyOn(console, "warn");
+  try {
+    const lintResults = await eslint.lintFiles(["*.ts", "*.tsx", "packages/shop/src/*.ts"]);
+    results = new Map(lintResults.map((result) => [path.basename(result.filePath), result.messages]));
+  } finally {
+    warnings = warn.mock.calls.map((args) => args.map(String).join(" "));
+    warn.mockRestore();
+  }
 }, 90_000);
 
 afterAll(async () => {
@@ -92,8 +111,12 @@ describe("eslint preset", () => {
     expect(rulesIn("ring-a.ts")).toContain("import-x/no-cycle");
   });
 
-  it("resolves a workspace package to its sources, not to a dist/ that a build may be rewriting", () => {
-    expect(rulesIn("cycle.ts")).toContain("import-x/no-cycle");
+  it("finds a cycle between two workspace packages through their sources, not a dist/ a build may be rewriting", () => {
+    expect(rulesIn("cart.ts")).toContain("import-x/no-cycle");
+  });
+
+  it("never parses a dependency in node_modules while it looks for cycles", () => {
+    expect(warnings.filter((warning) => warning.includes("node_modules"))).toEqual([]);
   });
 
   it("parses every fixture", () => {

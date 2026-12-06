@@ -48,15 +48,19 @@ A reader finds a file from the folder names alone. The tree of a component is de
 ## Naming
 
 - Case: `UpperCamelCase` for types and type parameters, `lowerCamelCase` for values and members, `CONSTANT_CASE`
-  only for module-level and static readonly constants (`PROTOCOL_VERSION`), quoted wire names as the wire spells
-  them (`"Authorization"`, `MICAFOX_TOKEN`), and `UpperCamelCase` for React components in `.tsx` (`Button`). ESLint
-  checks the shapes but allows `CONSTANT_CASE` on any `const`.
+  only for module-level and static readonly constants (`PROTOCOL_VERSION`), quoted wire names that need quotes as
+  the wire spells them (`"WWW-Authenticate"`), and `UpperCamelCase` for React components in `.tsx` (`Button`).
+  ESLint checks the shapes but allows `CONSTANT_CASE` on any `const`; other names another system spells: below.
 - Acronyms are words: `instanceId`, `hubUrl`, `parseJson`. No `I` prefix, no `_` prefix or suffix except an unused
   parameter, no type in the name (`breakpointList`). (Google § Naming)
 - Descriptive over short: one letter only in a scope of ≤ 10 lines; only well-known abbreviations (`id`, `url`).
 - Functions are verbs (`captureSnapshot`), factories `createX`, handlers `onX`; booleans read as a yes/no question
   (`isActive`, `hasSourceMap`, `shouldRetry`).
 - A number with a unit says it: `timeoutMs`, `maxBytes`.
+- A key another system spells, such as a table column (`instance_id`) or an environment variable
+  (`GIT_AUTHOR_NAME`), keeps its spelling but is never a literal key, which ESLint's naming check rejects. A Kysely
+  query module types its tables in camelCase and adds `CamelCasePlugin`; any other object is built from entries:
+  `Object.fromEntries([["instance_id", id]])`.
 - One name per concept across code, docs and protocol: `breakpointId` everywhere, never `bpId` in one place.
 
 ## Efficiency
