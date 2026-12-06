@@ -28,7 +28,7 @@ depends on. With a card, the file and focus come from the first of:
 2. the `/architect` command in the card's description;
 3. your proposal: the doc in `docs/architecture/` of the component the card is about (its labels, Technical
    context and linked docs), with the card's question as the focus. A component without a doc yet → a new path
-   per the `docs/architecture/` section of `.claude/rules/docs.md`, copied from `.claude/templates/architecture.md` in step 1 with the
+   per the `docs/architecture/` section of `docs/rules/docs.md`, copied from `.claude/templates/architecture.md` in step 1 with the
    card's ideas, questions and options under its sections, then handled as **Path only**. Confirm the file and
    focus with AskUserQuestion before step 1.
 
@@ -47,22 +47,22 @@ component without a card, the user copies the template first.
    the host app, compatibility, operations. Use AskUserQuestion with concrete options. Repeat until the
    requirements are clear, then restate them in a short list and get a confirmation.
 5. **Real choices.** For each point where one option is clearly right, or that misses the ADR bar in
-   `.claude/rules/adr.md`, say so: no ADR. For each choice that meets the bar, present 2–3 viable options: how it works (2–3 lines), what it costs (host-app overhead, protocol
+   `docs/rules/adr.md`, say so: no ADR. For each choice that meets the bar, present 2–3 viable options: how it works (2–3 lines), what it costs (host-app overhead, protocol
    impact, complexity, operations), what it rules out later, how it fits the vision's principles. Recommend one
    with the reason. The user decides; iterate if they push back.
 6. **Critique.** Delegate to `critic` without a `model` override, with the file path, the requirements from step 4
    and the choices from step 5. Show every blocker and major with your view on it; the user decides what changes,
    and a changed choice goes back to step 5.
 7. **Record**, once the user confirms:
-   - The input file holds only the decided design, per `.claude/rules/docs.md`: no ideas, alternatives or open
+   - The input file holds only the decided design, per `docs/rules/docs.md`: no ideas, alternatives or open
      questions left, template comment removed.
    - Other component docs updated where the design touches them, and every overview above a changed doc checked
-     and updated, per the Overviews section of `.claude/rules/docs.md`.
-   - An ADR for each real choice from step 5, per `.claude/rules/adr.md`.
+     and updated, per the Overviews section of `docs/rules/docs.md`.
+   - An ADR for each real choice from step 5, per `docs/rules/adr.md`.
    - `docs/api/<package>.md` or `docs/api/<package>/<part>.md` when a public interface changes (for example
-     `debugger.start()` becomes `debugger.run()`), per `.claude/rules/docs.md`; a new package's file from
+     `debugger.start()` becomes `debugger.run()`), per `docs/rules/docs.md`; a new package's file from
      `.claude/templates/api.md`.
    - What is still undecided is not written down: it becomes a follow-up.
-8. **Hand over and ship** per the Workflow section of `CLAUDE.md`; the PR body links the card, if there is one. With
+8. **Hand over and ship** per the Workflow section of `AGENTS.md`; the PR body links the card, if there is one. With
    a card, once the PR is created, move the card to **In Review** and comment the PR link. Then list the follow-up
    work and offer `/task-design` for it.

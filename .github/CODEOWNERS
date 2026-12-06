@@ -17,8 +17,11 @@
 /ee/                    @artem-horovyi
 
 # AI agent instructions and hooks
+/AGENTS.md              @artem-horovyi
+/docs/rules/            @artem-horovyi
 /CLAUDE.md              @artem-horovyi
 /.claude/               @artem-horovyi
+/.gemini/               @artem-horovyi
 
 # Package-level owners
 /pnpm-lock.yaml         @artem-horovyi

@@ -56,7 +56,9 @@ AGPL-3.0-only, where an outside pull request needs a signed CLA. Nothing imports
 
 Development requires Node.js 22.13 or later in 22.x, or 24 or later (`.nvmrc` picks 24), and pnpm 10; the published
 packages support Node.js ≥ 22. ESLint 10 does not support the odd releases in between, and Node 23 prints
-experimental warnings into every test run.
+experimental warnings into every test run. On Windows, turn on Developer Mode and run
+`git config --global core.symlinks true` before you clone: `.claude/rules/` holds links to `docs/rules/`, which
+otherwise check out as plain text files.
 
 ```sh
 git clone https://github.com/MicaFox-Platform/MicaFox.git
@@ -139,18 +141,18 @@ stack afterwards, also after a failure. `NODE_IMAGE=node:22-alpine pnpm test:doc
   Those that need the built packages, as in `sandbox/formats` and `sandbox/frameworks/*`, run in
   `pnpm test:build`.
 
-Full rules: [testing](../.claude/rules/testing.md).
+Full rules: [testing](rules/testing.md).
 
 ## Code quality
 
 MicaFox runs inside other people's apps and is read by the developers who embed it, so the code is held to three
 public guides. The rules distilled from them, with the parts that apply to an embedded Node.js library:
 
-| Guide                                                                                                  | Rules                                                                                          |
-| ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| [Google TypeScript Style Guide](https://google.github.io/styleguide/tsguide.html)                      | [TypeScript](../.claude/rules/typescript.md), [code quality](../.claude/rules/code-quality.md) |
-| [Node.js Best Practices](https://github.com/goldbergyoni/nodebestpractices)                            | [code quality](../.claude/rules/code-quality.md), [SDK](../.claude/rules/sdk.md)               |
-| [JavaScript Testing Best Practices](https://github.com/goldbergyoni/javascript-testing-best-practices) | [testing](../.claude/rules/testing.md)                                                         |
+| Guide                                                                                                  | Rules                                                                    |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| [Google TypeScript Style Guide](https://google.github.io/styleguide/tsguide.html)                      | [TypeScript](rules/typescript.md), [code quality](rules/code-quality.md) |
+| [Node.js Best Practices](https://github.com/goldbergyoni/nodebestpractices)                            | [code quality](rules/code-quality.md), [SDK](rules/sdk.md)               |
+| [JavaScript Testing Best Practices](https://github.com/goldbergyoni/javascript-testing-best-practices) | [testing](rules/testing.md)                                              |
 
 - **Structure.** Folders by component, each entered through its `index.ts`; at most 8 source files per folder,
   grouped into sub-component folders by concept; no empty folders. One concept per module, decisions kept apart
@@ -177,11 +179,11 @@ commit SHA with the version in a comment (`owner/repo@<sha> # vX.Y.Z`), since a 
 3. **Protocol.** A change in `packages/protocol` stays backward-compatible or bumps `PROTOCOL_VERSION`:
    [changing the protocol](architecture/protocol.md#changing-the-protocol).
 4. **SDK.** It runs in someone else's production app: never throw into, crash or block it; no sync I/O on the hot
-   path; no new runtime dependency without an ADR. See [SDK rules](../.claude/rules/sdk.md).
+   path; no new runtime dependency without an ADR. See [SDK rules](rules/sdk.md).
 5. **Check.** `pnpm verify`, then open a pull request to `staging` with a [named](#naming) branch and title.
 
-Coding rules for TypeScript, the SDK, the protocol, tests, docs and ADRs: [.claude/rules](../.claude/rules/). AI
-agents also follow [CLAUDE.md](../CLAUDE.md).
+Coding rules for TypeScript, the SDK, the protocol, tests, docs and ADRs: [docs/rules](rules/). AI agents also
+follow [AGENTS.md](../AGENTS.md): see [AI agents](#ai-agents).
 
 ## Naming
 
@@ -344,6 +346,13 @@ Pull requests are merged with merge commits only, so every commit lands in histo
 forks wait for a maintainer to approve their CI run.
 
 ### AI agents
+
+The instructions for every AI agent live in [AGENTS.md](../AGENTS.md), the one file to edit, and the rules it
+links in [docs/rules](rules/). Codex, Cursor and the Copilot coding agent read `AGENTS.md` by themselves, and Gemini
+CLI through [.gemini/settings.json](../.gemini/settings.json). Claude Code reads [CLAUDE.md](../CLAUDE.md), which
+imports `AGENTS.md` and adds only the skills, subagents and hooks of `.claude/`; `.claude/rules/` links each rule, so
+Claude Code loads a rule when it reads or changes a file the rule's `paths` cover. Agents without hooks run the
+checks of `AGENTS.md` themselves.
 
 Claude Code runs these hooks from [.claude/settings.json](../.claude/settings.json) on top of the checks above:
 
