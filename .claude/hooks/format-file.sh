@@ -3,7 +3,8 @@
 set -uo pipefail
 
 file=$(jq -r '.tool_input.file_path // ""')
-[[ -f $file ]] || exit 0
+# A symbolic link, such as a rule of .claude/rules/, is left alone: Prettier refuses one given by name
+[[ -f $file && ! -L $file ]] || exit 0
 case $file in
   *.ts | *.tsx | *.css | *.js | *.mjs | *.cjs | *.json | *.md | *.yml | *.yaml) ;;
   *) exit 0 ;;

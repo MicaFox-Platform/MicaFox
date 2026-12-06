@@ -1,0 +1,1 @@
+../../docs/rules/code-quality.md

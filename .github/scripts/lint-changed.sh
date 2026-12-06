@@ -17,11 +17,13 @@ git rev-parse --verify --quiet "$base^{commit}" >/dev/null || {
   exit 2
 }
 
-# The files of the branch that still exist: a file deleted since the base has nothing left to check
+# The files of the branch that still exist: a file deleted since the base has nothing left to check. A symbolic link,
+# such as a rule of .claude/rules/, is skipped: Prettier refuses one given by name, and its target is checked when it
+# changed
 files=()
 lintable=()
 while IFS= read -r file; do
-  [[ -f $file ]] || continue
+  [[ -f $file && ! -L $file ]] || continue
   files+=("$file")
   [[ $file =~ \.(ts|tsx|mts|cts|js|mjs|cjs)$ ]] && lintable+=("$file")
 done < <({

@@ -3,7 +3,7 @@
 // throwaway git repository with this repository's ESLint over a one-rule config.
 
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -116,6 +116,18 @@ describe("lint-changed.sh", { timeout: E2E_TEST_TIMEOUT_MS }, () => {
 
   it("skips a file deleted since the base", () => {
     git("rm", "--quiet", "tracked.js");
+
+    const result = lintChanged();
+
+    expect({ status: result.status, stdout: result.stdout.trim().split("\n"), stderr: result.stderr }).toEqual({
+      status: 0,
+      stdout: ["✓ eslint and prettier, changed files: 0", "✓ folder structure"],
+      stderr: "",
+    });
+  });
+
+  it("skips a symbolic link, which Prettier refuses when given it by name", () => {
+    symlinkSync("tracked.js", path.join(repo, "linked.js"));
 
     const result = lintChanged();
 

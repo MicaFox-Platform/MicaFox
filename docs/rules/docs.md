@@ -66,3 +66,9 @@ We could use WebSocket or HTTP. WebSocket is probably better because...
 The connector opens one WebSocket to the hub and keeps it alive with heartbeats. See
 [ADR 0008](../adr/protocol/0008-use-websocket-for-the-hub-connection.md).
 ```
+
+## `docs/rules/`
+
+The conventions every contributor and agent follows, one file per topic; their reader is us, not an integrator. A
+rule's `paths` frontmatter lists the files it covers. A new rule gets its row in `AGENTS.md` and its link in
+`.claude/rules/` (`ln -s ../../docs/rules/<rule>.md`) in the same PR.
