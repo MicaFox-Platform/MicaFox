@@ -37,7 +37,8 @@ they are.
   and in a throwaway repository with SSH-signed commits; `lint-changed.test.ts`: the changed-files lint of
   `.github/scripts/lint-changed.sh` (`pnpm lint:changed`), in a throwaway git repository; `impact.test.ts`: the
   importers and the report size of `.claude/scripts/impact.sh`, in throwaway git repositories;
-  `session-tokens.test.ts`: the token counts of `.claude/scripts/session-tokens.sh`, over fixture transcripts.
+  `session-tokens.test.ts`: the token counts of `.claude/scripts/session-tokens.sh`, over fixture transcripts;
+  `status-line.test.ts`: the status line of `.claude/scripts/status-line.sh`, over fixture transcripts.
   `vitest.config.ts` runs them with the other tests of the kit
   but `docker/`, for `pnpm test:tools`, a step of `pnpm verify` and of CI; `pnpm test` never runs them.
 - `docker/` — the container tests of `pnpm test:docker`, run by `vitest.docker.config.ts` only, never by `pnpm test`:
