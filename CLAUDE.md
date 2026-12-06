@@ -25,3 +25,10 @@ the end-of-turn check of `AGENTS.md` for you; fix what they report instead of ar
 
 `.claude/rules/` links each file of `docs/rules/`, so a rule loads when you read or change a file its `paths` match.
 Edit a rule in `docs/rules/`, never through the link.
+
+## Status line
+
+The status line shows the last `[n/N] <step>` line you wrote, the context your last request used and the 5-hour plan
+usage. In work of several steps, such as a skill, start every progress message with that line: `n` the current step,
+`N` the steps of your plan, raised when the plan grows, and the step in a few words (`[4/9] writing the tests`), the
+details on the lines below it.

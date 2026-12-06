@@ -5,6 +5,10 @@
     "pr": ""
   },
   "model": "opus",
+  "statusLine": {
+    "type": "command",
+    "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/.claude/scripts/status-line.sh"
+  },
   "permissions": {
     "allow": [
       "Bash(pnpm verify*)",

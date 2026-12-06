@@ -372,6 +372,11 @@ denied force-pushes, `gh pr merge` and edits to `pnpm-lock.yaml`.
 calls, input split by the prompt cache, output and the largest context. Compare `/task` runs of similar cards with it
 before and after a change to the workflow.
 
+The project's status line, `.claude/scripts/status-line.sh`, shows the last `[n/N] <step>` line Claude Code wrote in
+the session, the context its last request used and the 5-hour plan usage, such as
+`[4/9] writing the tests · ctx 312k/1M 31% · 5h 42%`. It reads only what Claude Code passes it and the end of the
+session's transcript, and leaves out what it cannot read.
+
 ## Releasing
 
 `@micafox/sdk`, `@micafox/protocol` and `@micafox/configs` are published to npm with
