@@ -10,9 +10,9 @@ Card: $ARGUMENTS
 
 Board: Trello https://trello.com/b/hzrnwdVz/micafox. Card format: `.claude/templates/card.md`.
 
-Read, change and create repository files with Read, Edit and Write, not with the shell: Read loads the
-`.claude/rules/` that match a file, and Edit and Write run the format hook, which formats and lints each file at
-once. The shell is for commands, `grep -n` and `git mv`.
+Read, change and create repository files with Read, Edit and Write, not with the shell: Read loads the rules of
+`docs/rules/` that cover a file, and Edit and Write run the format hook, which formats and lints each file at once.
+The shell is for commands, `grep -n` and `git mv`.
 
 ## 1. Pick
 
@@ -44,7 +44,7 @@ An open design question → stop and suggest `/architect`.
 
 Every plan that adds, moves or removes a file names where each file goes, from the `## Layout` of the component's
 architecture doc. A file that has no place there, or a folder it would push past 8 source files, means the plan
-first updates the Layout (`.claude/rules/code-quality.md#structure`); a new sub-component folder is part of the plan.
+first updates the Layout (`docs/rules/code-quality.md#structure`); a new sub-component folder is part of the plan.
 
 - **S** — ≤ 2 files, behavior is clear: go.
 - **M** — several files, clear goal: a 3–6 line plan inline, then go.
@@ -59,13 +59,13 @@ review than two.
 
 ## 5. Implement with tests
 
-Follow `.claude/rules/`. Every acceptance line becomes at least one test. A change to what a public package ships
+Follow `docs/rules/`. Every acceptance line becomes at least one test. A change to what a public package ships
 adds a changeset with `pnpm changeset` (`docs/development.md#releasing`); `pnpm changeset --empty` when its users
 see no change.
 
 Write within the limits `pnpm lint` enforces, so no round goes to fixing them: at most 8 source files per folder,
 300 lines per file, 50 lines, 3 parameters, nesting depth 3 and complexity 10 per function; keys another system
-spells in `snake_case` come from `Object.fromEntries` (`.claude/rules/code-quality.md#naming`). Plan a split before a
+spells in `snake_case` come from `Object.fromEntries` (`docs/rules/code-quality.md#naming`). Plan a split before a
 file or folder reaches its limit, not after the lint fails.
 
 While you work, check with `pnpm lint:changed`, `pnpm typecheck` and `pnpm test <test file paths>` only. The full
@@ -76,11 +76,11 @@ While you work, check with `pnpm lint:changed`, `pnpm typecheck` and `pnpm test 
 - **S, M** — run `.claude/scripts/impact.sh` yourself and act on its facts: a test for each changed behavior no
   existing test proves, `docs/api/` when a public export changed, `docs/architecture/` and the overviews above it
   when the design changed. Read only the importers it lists outside the diff, and note the risks to other packages,
-  the protocol and the host app for the reviewer. A choice that meets the bar in `.claude/rules/adr.md` → ask the
+  the protocol and the host app for the reviewer. A choice that meets the bar in `docs/rules/adr.md` → ask the
   user, as for L.
 - **L** — delegate to `impact`. Write a test for every item under "Tests required" (gaps in 3+ files →
   delegate to `unit-tester` with the list). Update `docs/api/` when it says so. "ADR: needed" → ask the user whether the choice
-  meets the bar in `.claude/rules/adr.md`; if yes, stop and suggest `/architect`.
+  meets the bar in `docs/rules/adr.md`; if yes, stop and suggest `/architect`.
 
 ## 7. Verify and review
 
@@ -92,7 +92,7 @@ start a second one. Fix every blocker and major with the checks of step 5, then 
 
 ## 8. Hand over and ship
 
-Hand over per the Workflow section of `CLAUDE.md`, with the ship command and the question last. On the user's OK:
+Hand over per the Workflow section of `AGENTS.md`, with the ship command and the question last. On the user's OK:
 
 1. Run the ship command from the hand-over: commits, push, `gh pr create --base staging`.
 2. Print the PR link, move the card to **In Review** and comment the PR link. Never touch the card again.

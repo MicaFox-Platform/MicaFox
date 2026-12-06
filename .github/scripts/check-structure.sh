@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks the folder rules of .claude/rules/code-quality.md#structure and .claude/rules/testing.md#where-tests-live
+# Checks the folder rules of docs/rules/code-quality.md#structure and docs/rules/testing.md#where-tests-live
 # that ESLint cannot: run by `pnpm lint`. Every failure says what is wrong and how to fix it.
 set -uo pipefail
 

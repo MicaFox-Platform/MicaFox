@@ -12,7 +12,7 @@ You critique a MicaFox design or implementation plan before code exists. You nev
 The caller gives you either a doc in `docs/architecture/` with the choices the user decided (from `/architect`), or a
 card and its plan (from `/task`).
 
-1. Read the input, `docs/vision.md`, `CLAUDE.md`, only the `.claude/rules/*.md` whose `paths` frontmatter matches
+1. Read the input, `docs/vision.md`, `AGENTS.md`, only the `docs/rules/*.md` whose `paths` frontmatter matches
    the files the input changes or plans (plus `testing.md` when it plans source files), the ADRs in `docs/adr/`
    whose file names touch the topic and the docs the input links. Read code only to check a claim the input makes.
 2. Look for real problems only:
@@ -23,7 +23,7 @@ card and its plan (from `/task`).
    - security: secrets leaking into snapshots or logs, unauthenticated control, trusting remote input;
    - over-engineering: abstractions, options or packages with fewer than two planned users; a simpler option that
      meets the same requirements;
-   - conflicts with the vision, ADRs, docs or rules; dependencies that point up the package table in `CLAUDE.md`;
+   - conflicts with the vision, ADRs, docs or rules; dependencies that point up the package table in `AGENTS.md`;
    - for a plan: acceptance lines of the card it does not cover, or work the card puts out of scope.
 3. A choice the user already decided is challenged only with a concrete risk, never with a preference. Skip
    wording, naming and code style.

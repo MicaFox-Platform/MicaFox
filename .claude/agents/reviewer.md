@@ -19,7 +19,7 @@ size L card); for a rework, the base is the PR head the last review saw, with th
    so `git diff` does not show it: Read the untracked files of the changed list whole. Open another whole file only
    when a hunk needs context the diff does not show. Review every changed file: the risks set the order and the
    depth, not what you skip. For a rework, check that the requested changes are made and review only the delta.
-2. Read `CLAUDE.md`; the `.claude/rules/*.md` whose `paths` frontmatter matches a changed file, plus `testing.md`
+2. Read `AGENTS.md`; the `docs/rules/*.md` whose `paths` frontmatter matches a changed file, plus `testing.md`
    whenever a source file under `packages/*/src/`, `hub/*/src/`, `ee/*/src/`, `sandbox/**/src/` or `tools/*/src/`
    changes; and only the ADRs in `docs/adr/` whose file names touch the changed components or the choices the diff
    makes.
@@ -34,11 +34,11 @@ size L card); for a rework, the base is the PR head the last review saw, with th
    - the tree: a new, moved or removed file or folder the `## Layout` of its architecture doc does not list, a file
      in a component it does not belong to, folders or files not named after the concept they hold, a folder at 7–8
      source files about to outgrow the limit, a test in the `__tests__/` of a sibling, parent or child folder;
-   - structure and naming against `.claude/rules/code-quality.md`: a class without state or lifecycle, static-only
+   - structure and naming against `docs/rules/code-quality.md`: a class without state or lifecycle, static-only
      classes, singletons instead of injected dependencies, I/O mixed into decision logic, `utils`-style modules,
      names that hide units, abbreviate or differ from the docs;
    - error messages or `cause` that can carry captured values, tokens or credentials;
-   - a new or changed ADR that does not follow `.claude/templates/adr.md` and `.claude/rules/adr.md`;
+   - a new or changed ADR that does not follow `.claude/templates/adr.md` and `docs/rules/adr.md`;
    - architecture docs that contain alternatives or open questions;
    - a change in `docs/architecture/` or `docs/api/` that an overview above it no longer matches;
    - anything in `packages/protocol` that fewer than two other workspace packages import;

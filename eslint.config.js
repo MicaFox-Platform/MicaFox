@@ -7,7 +7,7 @@ const escapeRegex = (text) => text.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`
 // A component of packages/sdk/src imports only Node built-ins, `allowed` (as written from its root folder) and its
 // own modules: a root file imports a file (./backoff.js) or a sub-component's entry (./session/index.js); a
 // sub-component's file imports a file of its own or a sibling's entry (../outbound/index.js).
-// .claude/rules/code-quality.md#structure
+// docs/rules/code-quality.md#structure
 const restrictImports = (component, allowed) => {
   const fromSubComponent = allowed.map((specifier) => (specifier.startsWith("../") ? `../${specifier}` : specifier));
   const message =

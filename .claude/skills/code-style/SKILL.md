@@ -12,9 +12,9 @@ Request: $ARGUMENTS
    there too: say so when the rule is opinionated or breaks existing code.
 2. **Find the rule.** Pick the built-in ESLint, typescript-eslint, plugin rule or Prettier option that enforces the
    request. Prefer what the bundled plugins already offer; ask before adding a plugin. If no rule can enforce it,
-   say so and propose a line in `.claude/rules/` instead.
+   say so and propose a line in `docs/rules/` instead.
 3. **Change.** On a `build/<kebab-case>` branch from an up-to-date `staging`, change the config, and update any
-   `.claude/rules/*.md` line or example that describes the same thing.
+   `docs/rules/*.md` line or example that describes the same thing.
 4. **Apply.** `pnpm verify:fix`, fix by hand what auto-fix cannot, then `pnpm verify:brief` must be green.
-5. **Hand over and ship** per the Workflow section of `CLAUDE.md`. When the rule rewrites many files, ship the
+5. **Hand over and ship** per the Workflow section of `AGENTS.md`. When the rule rewrites many files, ship the
    config change and the mass fix as two commits.

@@ -3,7 +3,7 @@
 Why MicaFox works the way it does: one ADR per choice that is costly to reverse, in the folder of the component it
 belongs to, the same as in [architecture](../architecture/overview.md). Numbers are global and never reused. A
 superseded ADR keeps its number, gets the `superseded_` prefix and moves to [Superseded](#superseded). Rules for
-writing one: [`.claude/rules/adr.md`](../../.claude/rules/adr.md).
+writing one: [`docs/rules/adr.md`](../rules/adr.md).
 
 ## Packages
 
