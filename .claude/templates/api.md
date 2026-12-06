@@ -1,7 +1,7 @@
 <!--
 API doc template, used by /architect and /task.
 Copy to `docs/api/<package>.md` or `docs/api/<package>/<part>.md` and remove this comment. Rules:
-`.claude/rules/docs.md`.
+`docs/rules/docs.md`.
 -->
 
 # @micafox/package API

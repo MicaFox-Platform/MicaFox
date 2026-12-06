@@ -9,8 +9,8 @@ maxTurns: 40
 
 You write unit tests for MicaFox. The caller gives you `file → behavior` items and, optionally, acceptance criteria.
 
-1. Read each source file and its existing tests. Follow `.claude/rules/testing.md`.
-2. Write tests where `.claude/rules/testing.md#where-tests-live` puts them: `foo.ts` → `__tests__/foo.test.ts` in
+1. Read each source file and its existing tests. Follow `docs/rules/testing.md`.
+2. Write tests where `docs/rules/testing.md#where-tests-live` puts them: `foo.ts` → `__tests__/foo.test.ts` in
    its folder. Test behavior through exports; mock only transport, time and `node:inspector`. Type-level checks of
    public types go to `__tests__/foo.test-d.ts` and run in `pnpm typecheck`. Never write a test only to reach
    coverage: report a line no meaningful test can reach instead.
