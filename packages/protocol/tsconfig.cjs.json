@@ -1,3 +1,7 @@
 {
-  "extends": "@micafox/configs/tsconfig/workspace-cjs.json"
+  "extends": "@micafox/configs/tsconfig/workspace-cjs.json",
+  "compilerOptions": {
+    "sourceMap": false,
+    "declarationMap": false
+  }
 }
