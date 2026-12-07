@@ -29,7 +29,7 @@ export interface Welcome {
   modules: string[];
 }
 
-/** A frame from the SDK to the hub that carries several messages in order. */
+/** A frame from the SDK to the hub that carries one or more messages in order. */
 export interface Batch {
   version: 1;
   type: "batch";

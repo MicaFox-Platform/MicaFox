@@ -5,7 +5,7 @@ export type * from "./v1.js";
 /** The protocol version this package describes; every message carries it in `version`. */
 export const PROTOCOL_VERSION = 1;
 
-/** WebSocket close codes a hub uses to end a session. */
+/** WebSocket close codes either peer uses to end a session. */
 export const CLOSE_CODES = {
   protocolError: 4400,
   incompatibleVersion: 4426,
