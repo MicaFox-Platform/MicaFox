@@ -3,7 +3,7 @@ description: Turn a doc in docs/architecture into the decided design, or change 
 argument-hint: <docs/architecture/file.md> [what to discuss or change] | <card link>
 disable-model-invocation: true
 model: opus
-effort: high
+effort: xhigh
 ---
 
 Input: $ARGUMENTS

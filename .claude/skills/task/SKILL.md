@@ -23,6 +23,9 @@ The shell is for commands, `grep -n` and `git mv`.
 - The card's "Depends on" lists a card that is not in **Done** → stop and name it.
 - The card has the Research label → stop and suggest `/architect <card link>`; research ends in a decision, not a PR.
 - The card is not in the format of `.claude/templates/card.md` (a seed) → stop and suggest `/task-design <card link>`.
+- A review card (its Technical context has a `Review:` line) without a final `Findings` comment → stop and suggest
+  `/area-review <card link>`. With one, the work is its **Fix here** list: each item is an acceptance line, and a bug
+  gets a test that fails without the fix.
 
 ## 2. Clarify
 
@@ -51,6 +54,11 @@ first updates the Layout (`docs/rules/code-quality.md#structure`); a new sub-com
 - **L** — public API, protocol, new package or dependency, or ambiguity: write the plan, delegate to `critic` without
   a `model` override with the card link and the plan, and revise the plan for every blocker and major or say why
   not. Show the plan with the critic's points and wait for approval.
+
+A card is **risky** when it has the Security label or changes `packages/sdk/src`, `packages/protocol/src`,
+`hub/core/src/server/access` or `hub/core/src/server/db`: there a bug crashes the host app, breaks SDKs already
+released or shows one organization's data to another, and a diff rarely shows it. An M plan on a risky card goes to
+`critic` as for L; revise it for every blocker and major, then go without waiting.
 
 A plan that outgrows the card's size, or changes a shared contract (the protocol, the hub-core feature contract, a
 package's public exports) and builds on it in more than ~20 source files without tests → stop and suggest
@@ -84,7 +92,8 @@ While you work, check with `pnpm lint:changed`, `pnpm typecheck` and `pnpm test 
 
 ## 7. Verify and review
 
-`pnpm verify:brief` must be green. Delegate to `reviewer` without a `model` override, with the base commit, the
+`pnpm verify:brief` must be green. Delegate to `reviewer` without a `model` override, at effort `xhigh` on a risky
+card (step 4), with the base commit, the
 changed files grouped by component with one line each on what changed, the risks, the card's acceptance lines and
 the facts of step 6: the `impact` reply with its **Facts** for L, the `impact.sh` output for S and M. A reviewer
 that stopped at its turn limit without a report gets a message (SendMessage) to reply now with what it found; never
