@@ -28,11 +28,25 @@ export default [
   ...tseslint.configs.stylisticTypeChecked,
 
   {
-    ignores: ["**/dist/**", "**/coverage/**", "**/node_modules/**", "**/.next/**", "**/*.d.ts", "**/*.js"],
+    ignores: ["**/dist/**", "**/coverage/**", "**/node_modules/**", "**/.next/**", "**/*.d.{ts,mts,cts}", "**/*.js"],
   },
 
   {
-    files: ["**/*.ts", "**/*.tsx"],
+    // The type-aware rules above apply to every file, so a file without type information would stop the lint. Plain
+    // Node scripts also get no `no-undef`: the TypeScript files get their globals from their types
+    files: ["**/*.mjs", "**/*.cjs"],
+    ...tseslint.configs.disableTypeChecked,
+    rules: { ...tseslint.configs.disableTypeChecked.rules, "no-undef": "off" },
+  },
+
+  {
+    files: ["**/*.cjs"],
+    languageOptions: { sourceType: "commonjs" },
+    rules: { "@typescript-eslint/no-require-imports": "off" },
+  },
+
+  {
+    files: ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts"],
     languageOptions: {
       parserOptions: {
         projectService: true,
@@ -45,14 +59,14 @@ export default [
       // The files import-x parses, to follow imports for import-x/no-cycle: TypeScript sources, of this package and of
       // the workspace packages it imports, never the JavaScript of a dependency. That code cannot import back, and a
       // minified bundle can overflow the parser, which import-x then prints whole
-      "import-x/extensions": [".ts", ".tsx"],
+      "import-x/extensions": [".ts", ".tsx", ".mts", ".cts"],
       "import-x/resolver-next": [
         createNodeResolver({
           // A workspace package resolves to its sources, as tsc's customConditions do, never to its dist/: a build
           // that rewrites dist/ while ESLint runs would fail the lint; a package without the condition falls through
           conditionNames: ["@micafox/source", "import", "require", "default"],
-          // NodeNext imports use `.js` specifiers that point at `.ts` and `.tsx` sources
-          extensionAlias: { ".js": [".ts", ".tsx", ".js"] },
+          // NodeNext imports use `.js`, `.mjs` and `.cjs` specifiers that point at TypeScript sources
+          extensionAlias: { ".js": [".ts", ".tsx", ".js"], ".mjs": [".mts", ".mjs"], ".cjs": [".cts", ".cjs"] },
         }),
       ],
     },
@@ -108,7 +122,7 @@ export default [
           message: "Use for...of over Object.keys() or Object.entries(): for...in walks the prototype chain.",
         },
         {
-          selector: ":matches(PropertyDefinition, MethodDefinition) > PrivateIdentifier.key",
+          selector: ":matches(PropertyDefinition, MethodDefinition, AccessorProperty) > PrivateIdentifier.key",
           message: "Use the TypeScript `private` modifier, not `#private`.",
         },
       ],
@@ -148,7 +162,7 @@ export default [
 
   {
     // Tools such as Vitest load their config through a default export
-    files: ["**/*.config.ts"],
+    files: ["**/*.config.ts", "**/*.config.mts", "**/*.config.cts"],
     rules: {
       "import-x/no-default-export": "off",
     },

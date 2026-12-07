@@ -8,7 +8,7 @@ export interface VitestConfigOptions {
   conditions?: readonly string[];
 }
 
-/** Builds the Vitest project config: runs every `.test.ts` file and skips `dist/`. */
+/** Builds the Vitest project config: runs every `.test.ts` and `.test.tsx` file and skips `dist/`. */
 export declare const createVitestConfig: (options?: VitestConfigOptions) => UserWorkspaceConfig;
 
 /** The result of `createVitestConfig()` without options. */
