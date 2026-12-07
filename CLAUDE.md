@@ -9,7 +9,7 @@
 | `/architect <doc> [focus] \| <card>` | draft, decided doc or card → decided design in `docs/architecture/`, `docs/api/`, ADRs |
 | `/task-design <topic or card link>`  | topic or rough card → discussion → one or more cards in Backlog                        |
 | `/task [card link]`                  | card → branch, code, tests, blast radius, review → PR to `staging`                     |
-| `/code-style <request>`              | change a rule in the shared lint/format configs and apply it                           |
+| `/area-review <card link>`           | review card → `/code-review` passes, own check → findings and Backlog cards on Trello  |
 
 ## Subagents
 

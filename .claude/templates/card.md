@@ -1,9 +1,12 @@
 <!--
-Trello card format, used by /task-design (writes) and /task (reads).
+Trello card format, used by /task-design (writes), /task and /area-review (read).
 Card title: `<type>: <summary>`, ≤ 60 chars; type is feat, fix, chore, docs, refactor, test or perf.
 Labels, only from the board, never new ones: every area the card touches (Debugger, Connector, Logger, CLI, MCP,
 Basic Hub, Hub) and every kind that applies (Docs, CI/CD, Claude). Research and Feature planning are the user's.
 The sections below are the card description. Keep every section; write "none" when empty.
+A review card checks one area against its docs and rules, and adds to Technical context
+`- Review: /code-review <level> <path>, …`: `high`, or `xhigh` for a path where a bug crashes the host app or shows
+one organization's data to another; never `max`. `/area-review` records on the card what to fix, `/task` fixes it.
 -->
 
 ## Problem
