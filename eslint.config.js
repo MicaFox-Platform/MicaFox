@@ -249,4 +249,10 @@ export default [
   ...restrictImports("connector", ["@micafox/protocol", "ws", "../logger/index.js"]),
   // The debugger imports the connector and the logger, never their files: docs/architecture/sdk/overview.md#packages
   ...restrictImports("debugger", ["@micafox/protocol", "../connector/index.js", "../logger/index.js"]),
+  {
+    // Doc examples are written for the modules still to come: with one module today, the type checker calls a check
+    // of `module` unnecessary, yet a reader who drops it narrows the wrong message once two modules share a type name
+    files: ["{packages,hub,ee}/*/test/docs/*.test-d.ts"],
+    rules: { "@typescript-eslint/no-unnecessary-condition": "off" },
+  },
 ];

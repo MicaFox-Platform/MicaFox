@@ -50,11 +50,10 @@ throws must not stop the connector or the other handlers.
 ```ts
 import type { Connector } from "@micafox/protocol";
 
-function watch(connector: Connector): () => void {
-  return connector.onStatus((status) => {
+export const watch = (connector: Connector): (() => void) =>
+  connector.onStatus((status) => {
     console.info("connector:", status);
   });
-}
 ```
 
 ### `ConnectorStatus`
@@ -70,7 +69,7 @@ The state of a [`Connector`](#connector): `disconnected` before `connect()` and 
 ```ts
 import type { ConnectorStatus } from "@micafox/protocol";
 
-const canSend = (status: ConnectorStatus): boolean => status === "connected";
+export const canSend = (status: ConnectorStatus): boolean => status === "connected";
 ```
 
 ### `PROTOCOL_VERSION`
@@ -92,7 +91,7 @@ with `incompatibleVersion` otherwise. The SDK speaks only its own `PROTOCOL_VERS
 ```ts
 import { PROTOCOL_VERSION } from "@micafox/protocol";
 
-const speaksSameVersion = (version: number): boolean => version === PROTOCOL_VERSION;
+export const speaksSameVersion = (version: number): boolean => version === PROTOCOL_VERSION;
 ```
 
 ### `Message`
@@ -122,7 +121,7 @@ before `type` to narrow a message.
 ```ts
 import type { Message, Snapshot } from "@micafox/protocol";
 
-const isSnapshot = (message: Message): message is Snapshot =>
+export const isSnapshot = (message: Message): message is Snapshot =>
   "module" in message && message.module === "debugger" && message.type === "snapshot";
 ```
 
@@ -178,7 +177,7 @@ On the wire:
 ```ts
 import { PROTOCOL_VERSION, type Hello } from "@micafox/protocol";
 
-const hello: Hello = {
+export const hello: Hello = {
   version: PROTOCOL_VERSION,
   type: "hello",
   instanceId: crypto.randomUUID(),
@@ -218,7 +217,7 @@ module's outgoing messages. Why: [ADR 0017](../adr/protocol/0017-tag-messages-wi
 ```ts
 import { PROTOCOL_VERSION, type Welcome } from "@micafox/protocol";
 
-const welcome: Welcome = { version: PROTOCOL_VERSION, type: "welcome", modules: ["debugger"] };
+export const welcome: Welcome = { version: PROTOCOL_VERSION, type: "welcome", modules: ["debugger"] };
 ```
 
 ### `Batch`
@@ -239,7 +238,7 @@ either. A batch never holds `hello` or another batch. Why:
 ```ts
 import { PROTOCOL_VERSION, type Batch, type Message } from "@micafox/protocol";
 
-const toBatch = (messages: Message[]): Batch => ({ version: PROTOCOL_VERSION, type: "batch", messages });
+export const toBatch = (messages: Message[]): Batch => ({ version: PROTOCOL_VERSION, type: "batch", messages });
 ```
 
 ### `Breakpoints`
@@ -268,7 +267,7 @@ A hub sends at most 100 entries. In list order, entries after the 100th get stat
 ```ts
 import { PROTOCOL_VERSION, type Breakpoints } from "@micafox/protocol";
 
-const breakpoints: Breakpoints = {
+export const breakpoints: Breakpoints = {
   version: PROTOCOL_VERSION,
   module: "debugger",
   type: "breakpoints",
@@ -310,7 +309,7 @@ One breakpoint in [`breakpoints`](#breakpoints).
 ```ts
 import type { Breakpoint } from "@micafox/protocol";
 
-const breakpoint: Breakpoint = {
+export const breakpoint: Breakpoint = {
   id: "bp-1",
   file: "src/orders/checkout.ts",
   line: 42,
@@ -340,7 +339,7 @@ status `error`. The SDK lowers a larger value to its cap.
 ```ts
 import type { CaptureLimits } from "@micafox/protocol";
 
-const deep: CaptureLimits = { maxDepth: 5, maxItems: 50 };
+export const deep: CaptureLimits = { maxDepth: 5, maxItems: 50 };
 ```
 
 ### `BreakpointStatus`
@@ -376,7 +375,7 @@ Later versions may add statuses: a hub shows a `status` it does not know as unkn
 ```ts
 import { PROTOCOL_VERSION, type BreakpointStatus } from "@micafox/protocol";
 
-const status: BreakpointStatus = {
+export const status: BreakpointStatus = {
   version: PROTOCOL_VERSION,
   module: "debugger",
   type: "breakpointStatus",
@@ -431,7 +430,7 @@ From the SDK: the state of the app at one hit of a breakpoint.
 ```ts
 import type { Snapshot, Value } from "@micafox/protocol";
 
-const total = (snapshot: Snapshot): Value | undefined =>
+export const total = (snapshot: Snapshot): Value | undefined =>
   snapshot.variables.find((variable) => variable.name === "total")?.value;
 ```
 
@@ -452,7 +451,7 @@ described under `stack` there.
 ```ts
 import type { StackFrame } from "@micafox/protocol";
 
-const where = (frame: StackFrame): string => `${frame.file}:${String(frame.line)}`;
+export const where = (frame: StackFrame): string => `${frame.file}:${String(frame.line)}`;
 ```
 
 ### `Variable`
@@ -469,7 +468,7 @@ A named [`Value`](#value): a variable of a [`Snapshot`](#snapshot) or a property
 ```ts
 import type { Variable } from "@micafox/protocol";
 
-const names = (variables: Variable[]): string[] => variables.map((variable) => variable.name);
+export const names = (variables: Variable[]): string[] => variables.map((variable) => variable.name);
 ```
 
 ### `Value`
@@ -520,7 +519,7 @@ date is `unavailable`. A reader shows a `type` it does not know as `unavailable`
 ```ts
 import type { Value } from "@micafox/protocol";
 
-const order: Value = {
+export const order: Value = {
   type: "object",
   className: "Order",
   properties: [{ name: "id", value: { type: "string", value: "o-17", length: 4 } }],
@@ -545,7 +544,7 @@ has welcomed with 1000 when it closes, aborts one the hub has not welcomed yet w
 ```ts
 import { CLOSE_CODES } from "@micafox/protocol";
 
-const isRejected = (code: number): boolean => Object.values<number>(CLOSE_CODES).includes(code);
+export const isRejected = (code: number): boolean => Object.values<number>(CLOSE_CODES).includes(code);
 ```
 
 ## Usage

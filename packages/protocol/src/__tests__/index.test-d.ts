@@ -17,76 +17,6 @@ import {
   type Welcome,
 } from "../index.js";
 
-type Handler<T> = (value: T) => void;
-
-// Verbatim copy of the Usage example in docs/api/protocol.md
-class MemoryConnector implements Connector {
-  readonly sent: Message[] = [];
-  private readonly messageHandlers = new Set<Handler<Message>>();
-  private readonly statusHandlers = new Set<Handler<ConnectorStatus>>();
-  private status: ConnectorStatus = "disconnected";
-  private closing: Promise<void> | undefined;
-
-  connect(): void {
-    if (this.status === "disconnected") {
-      this.report("connecting");
-      this.report("connected");
-    }
-  }
-
-  send(message: Message): void {
-    if (this.status !== "closed") {
-      this.sent.push(message);
-    }
-  }
-
-  onMessage(handler: Handler<Message>): () => void {
-    this.messageHandlers.add(handler);
-    return () => this.messageHandlers.delete(handler);
-  }
-
-  onStatus(handler: Handler<ConnectorStatus>): () => void {
-    this.statusHandlers.add(handler);
-    return () => this.statusHandlers.delete(handler);
-  }
-
-  receive(message: Message): void {
-    queueMicrotask(() => {
-      emit(this.messageHandlers, message);
-    });
-  }
-
-  close(): Promise<void> {
-    this.closing ??= new Promise((resolve) => {
-      queueMicrotask(() => {
-        this.status = "closed";
-        emit(this.statusHandlers, "closed");
-        this.messageHandlers.clear();
-        this.statusHandlers.clear();
-        resolve();
-      });
-    });
-    return this.closing;
-  }
-
-  private report(status: ConnectorStatus): void {
-    this.status = status;
-    queueMicrotask(() => {
-      emit(this.statusHandlers, status);
-    });
-  }
-}
-
-const emit = <T>(handlers: Set<Handler<T>>, value: T): void => {
-  for (const handler of [...handlers]) {
-    try {
-      handler(value);
-    } catch {
-      // a failing handler must not stop the others
-    }
-  }
-};
-
 describe("constants", () => {
   it("types the protocol version as the literal 1", () => {
     expectTypeOf<typeof PROTOCOL_VERSION>().toEqualTypeOf<1>();
@@ -101,7 +31,7 @@ describe("constants", () => {
 });
 
 describe("messages", () => {
-  it("accepts the message examples of the API doc", () => {
+  it("accepts every field of each message", () => {
     assertType<Hello>({
       version: PROTOCOL_VERSION,
       type: "hello",
@@ -158,7 +88,16 @@ describe("messages", () => {
 
   it("rejects a message without a required field", () => {
     // @ts-expect-error labels is required
-    assertType<Hello>({ version: PROTOCOL_VERSION, type: "hello", instanceId: "i-1", hostname: "h", pid: 1 });
+    assertType<Hello>({
+      version: PROTOCOL_VERSION,
+      type: "hello",
+      instanceId: "i-1",
+      hostname: "h",
+      pid: 1,
+      sdk: { name: "s", version: "1" },
+      runtime: { name: "node", version: "22" },
+      modules: ["debugger"],
+    });
     // @ts-expect-error line is required
     assertType<Breakpoint>({ id: "bp-1", file: "src/orders/checkout.ts", expiresInMs: 0 });
   });
@@ -238,7 +177,7 @@ describe("messages", () => {
     // @ts-expect-error a batch is a frame, not a message
     assertType<Message>({ version: PROTOCOL_VERSION, type: "batch", messages: [] });
     // @ts-expect-error batches do not nest
-    assertType<Batch>({ version: PROTOCOL_VERSION, type: "batch", messages: [{ version: 1, type: "batch" }] });
+    assertType<Batch>({ version: 1, type: "batch", messages: [{ version: 1, type: "batch", messages: [] }] });
   });
 });
 
@@ -310,9 +249,5 @@ describe("Connector", () => {
       close(): Promise<void>;
     }>();
     expectTypeOf<ConnectorStatus>().toEqualTypeOf<"connecting" | "connected" | "disconnected" | "closed">();
-  });
-
-  it("is implemented by the MemoryConnector of the API doc", () => {
-    expectTypeOf<MemoryConnector>().toExtend<Connector>();
   });
 });
