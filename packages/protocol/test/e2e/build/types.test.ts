@@ -23,6 +23,15 @@ describe("the declarations of the built @micafox/protocol", () => {
     });
   });
 
+  it("type a CommonJS app that resolves modules the node10 way", async () => {
+    const result = await compileConsumer(
+      { "app.ts": CONSUMER },
+      { module: "commonjs", moduleResolution: "node10", ignoreDeprecations: "6.0" },
+    );
+
+    expect(result).toMatchObject({ code: 0 });
+  });
+
   it("type an ES module app with the ES module build", async () => {
     const result = await compileConsumer({ "app.mts": CONSUMER });
 

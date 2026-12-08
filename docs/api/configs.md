@@ -13,6 +13,7 @@ also into projects without React.
 | Preset                          | Needs                                              |
 | ------------------------------- | -------------------------------------------------- |
 | `tsconfig`                      | `typescript` >= 5.8, `@types/node`                 |
+| `tsconfig/workspace-cjs.json`   | `typescript` >= 6.0, `@types/node`                 |
 | `tsconfig/workspace-react.json` | `typescript` >= 5.8, `@types/node`, `@types/react` |
 | `eslint`                        | `eslint` ^10, `typescript` >= 5.8                  |
 | `prettier`                      | `prettier` ^3                                      |
@@ -89,16 +90,17 @@ export default config;
 ```
 
 Flat config: `@eslint/js` recommended, typescript-eslint `strictTypeChecked` and `stylisticTypeChecked`, and the
-Vitest recommended rules for `*.test.ts`, `*.test.tsx` and `*.test-d.ts`. It lints `*.ts` and `*.tsx` files with type
-information and the same rules; `*.js`, `*.d.ts`, `dist/`, `coverage/` and `node_modules/` are ignored, and other
-extensions get the base rules only. On top of those presets, the highlights:
+Vitest recommended rules for `*.test.ts`, `*.test.tsx` and `*.test-d.ts`. It lints `*.ts`, `*.tsx`, `*.mts` and `*.cts`
+files with type information and the same rules, and `*.mjs` and `*.cjs` files without type information or the rules
+that need it, and without `no-undef`. `*.js`, `*.d.ts`, `*.d.mts`, `*.d.cts`, `dist/`, `coverage/` and
+`node_modules/` are ignored. On top of those presets, the highlights:
 
 - **Size and shape:** at most 300 lines per file and 50 per function, not counting blank lines and comments (tests
   exempt), nesting depth 3, cyclomatic complexity 10, 3 parameters.
-- **Style:** arrow functions, named exports only (default exports allowed in `*.config.ts`), `===` except
-  `== null`, `const`, no `enum`, `for...in`, `#private`, nested ternaries, `else` after `return` or reassigned
-  parameters, `T[]` only for simple element types, object literals annotated rather than asserted, no TODO-style
-  comments.
+- **Style:** arrow functions, named exports only (default exports allowed in `*.config.ts`, `*.config.mts` and
+  `*.config.cts`), `===` except `== null`, `const`, no `enum`, `for...in`, `#private`, nested ternaries, `else`
+  after `return` or reassigned parameters, `T[]` only for simple element types, object literals annotated rather than
+  asserted, no TODO-style comments.
 - **Imports:** sorted, no duplicates, no cycles, no relative imports into another package. An import of a package
   resolves through its `@micafox/source` export condition first, so a workspace package is read from its sources and
   the lint never depends on a `dist/` that a build may be rewriting. The cycle check parses TypeScript sources only:

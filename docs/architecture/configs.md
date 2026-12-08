@@ -9,9 +9,9 @@ general and contain nothing specific to MicaFox, so the package can also serve a
 
 ## Boundaries
 
-- Owns: general presets per tool (`tsconfig/base.json`, `tsconfig/workspace.json`, `tsconfig/workspace-react.json`
-  with the `css-modules` types, `eslint`, `prettier`, `vitest`) and the ESLint plugins they need, bundled as
-  dependencies.
+- Owns: general presets per tool (`tsconfig/base.json`, `tsconfig/workspace.json`, `tsconfig/workspace-cjs.json`,
+  `tsconfig/workspace-react.json` with the `css-modules` types, `eslint`, `prettier`, `vitest`) and the ESLint plugins
+  they need, bundled as dependencies.
 - Does not own: repo-level orchestration and gates, such as the Vitest projects list, the coverage thresholds and the
   root `tsconfig.json` include list. Each repo keeps them in its own root config. It also does not own repo
   conventions such as the `@micafox/source` condition name, which the consumer passes in.
@@ -43,6 +43,17 @@ Signatures and examples: [`docs/api/configs.md`](../api/configs.md).
 | `eslint`                        | spread into the flat config array                                       |
 | `prettier`                      | re-exported from `prettier.config.js`                                   |
 | `vitest`                        | `createVitestConfig()` or the default export in a project config        |
+
+## Layout
+
+```text
+packages/configs/
+├── tsconfig/    base, workspace, workspace-cjs and workspace-react presets, and the css-modules types
+├── eslint/      the flat config, index.js, and its typings
+├── prettier/    the options, index.js, and their typings
+├── vitest/      createVitestConfig(), index.js, and its typings
+└── test/        the tests of the presets, run against fixtures as a consumer applies them
+```
 
 ## Key flows
 

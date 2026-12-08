@@ -20,16 +20,16 @@ describe("the built @micafox/protocol", () => {
     expect(shown).toEqual({ ...source });
   });
 
-  it("prints no ExperimentalWarning when it is loaded with import", async () => {
+  it("loads without an error or a warning when it is imported", async () => {
     const run = await runAsModule(`await import("@micafox/protocol");`);
 
-    expect(run.stderr).not.toContain("ExperimentalWarning");
+    expect(run).toMatchObject({ code: 0, stderr: "" });
   });
 
-  it("prints no ExperimentalWarning when it is loaded with require()", async () => {
+  it("loads without an error or a warning through require()", async () => {
     const run = await runAsScript(`require("@micafox/protocol");`);
 
-    expect(run.stderr).not.toContain("ExperimentalWarning");
+    expect(run).toMatchObject({ code: 0, stderr: "" });
   });
 
   it("loads its CommonJS build, no ES module file, when it is loaded with require()", async () => {

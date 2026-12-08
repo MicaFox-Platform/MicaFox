@@ -47,6 +47,19 @@ depending on the others.
 `@micafox/sdk` (its debugger and default connector), custom connectors, the hub and custom hubs written by
 users import `@micafox/protocol`. None of them imports another to get a protocol type or constant.
 
+## Layout
+
+```text
+packages/protocol/
+├── src/
+│   ├── index.ts          PROTOCOL_VERSION, CLOSE_CODES, Connector, and the current version's types
+│   ├── v1.ts             the messages and data types of version 1
+│   └── __tests__/        tests of the exports: the constants and the type tests
+└── test/
+    ├── docs/             the examples of docs/api/protocol.md, copied, and the test that compares them
+    └── e2e/build/        the built package, packed, loaded and compiled as an app that installed it does
+```
+
 ## Key flows
 
 ### Adding a type or constant

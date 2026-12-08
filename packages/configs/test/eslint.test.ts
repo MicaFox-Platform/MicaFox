@@ -26,6 +26,12 @@ const FIXTURES: Record<string, string> = {
   "names.tsx": "export const Button = (): null => null;\n\nexport const Limits = { max: 1 };\n",
   "fixtures.ts":
     "const useFakeHubs = (): number => 1;\n\nexport const hubs = useFakeHubs();\n\nexport const Button = (): null => null;\n",
+  // Extensions beyond .ts and .tsx: the type-aware rules cover every file, so each needs a program or none of them
+  "tool.mjs": "console.log(process.argv);\ndebugger;\n",
+  "tool.cjs": 'const fs = require("node:fs");\n\nmodule.exports = fs;\n',
+  "worker.mts": "export const load = async (): Promise<number> => 1;\n\nPromise.resolve(1);\n",
+  "tool.config.mts": "export default { root: true };\n",
+  "store.ts": "export class Store {\n  accessor #count = 0;\n}\n",
   "button.test.tsx": 'import { it } from "vitest";\n\nit.skip("renders", () => {\n  void 0;\n});\n',
   "ring-a.ts": 'import { b } from "./ring-b.js";\n\nexport const a = (): number => b();\n',
   "ring-b.ts": 'import { a } from "./ring-a.js";\n\nexport const b = (): number => a();\n',
@@ -70,7 +76,7 @@ beforeAll(async () => {
   const eslint = new ESLint({ cwd: dir, overrideConfigFile: true, overrideConfig: config });
   const warn = vi.spyOn(console, "warn");
   try {
-    const lintResults = await eslint.lintFiles(["*.ts", "*.tsx", "packages/shop/src/*.ts"]);
+    const lintResults = await eslint.lintFiles(["*.ts", "*.tsx", "*.mts", "*.mjs", "*.cjs", "packages/shop/src/*.ts"]);
     results = new Map(lintResults.map((result) => [path.basename(result.filePath), result.messages]));
   } finally {
     warnings = warn.mock.calls.map((args) => args.map(String).join(" "));
@@ -101,6 +107,26 @@ describe("eslint preset", () => {
 
   it("applies neither the hooks rules nor PascalCase components to a .ts file", () => {
     expect(rulesIn("fixtures.ts")).toEqual(["@typescript-eslint/naming-convention"]);
+  });
+
+  it("lints a .mts file with type information", () => {
+    expect(rulesIn("worker.mts")).toContain("@typescript-eslint/no-floating-promises");
+  });
+
+  it("allows the default export of a .mts config file", () => {
+    expect(rulesIn("tool.config.mts")).toEqual([]);
+  });
+
+  it("lints a .mjs file without type information and accepts the Node globals it uses", () => {
+    expect(rulesIn("tool.mjs")).toEqual(["no-debugger"]);
+  });
+
+  it("accepts require() and module.exports in a .cjs file", () => {
+    expect(rulesIn("tool.cjs")).toEqual([]);
+  });
+
+  it("reports an auto-accessor declared #private", () => {
+    expect(rulesIn("store.ts")).toContain("no-restricted-syntax");
   });
 
   it("applies the Vitest rules to a .test.tsx file", () => {

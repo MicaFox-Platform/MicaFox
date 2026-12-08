@@ -18,11 +18,17 @@ export interface TscRun {
   code: number;
 }
 
+/** The compiler options a consumer's tsconfig may set differently from `node16` resolution. */
+export type ConsumerOptions = Record<string, string>;
+
 /**
- * Typechecks `files` as an app that installed the package does, with `node16` resolution, and lists the files tsc
- * read, so a test can tell which build's declarations it used. Nothing is emitted.
+ * Typechecks `files` as an app that installed the package does, with `node16` resolution unless `options` say
+ * otherwise, and lists the files tsc read, so a test can tell which build's declarations it used. Nothing is emitted.
  */
-export const compileConsumer = async (files: Record<string, string>): Promise<TscRun> => {
+export const compileConsumer = async (
+  files: Record<string, string>,
+  options: ConsumerOptions = {},
+): Promise<TscRun> => {
   const dir = await mkdtemp(path.join(os.tmpdir(), "micafox-consumer-"));
   try {
     for (const [file, source] of Object.entries(files)) {
@@ -40,6 +46,7 @@ export const compileConsumer = async (files: Record<string, string>): Promise<Ts
         noEmit: true,
         types: ["node"],
         typeRoots: [path.join(REPO_DIR, "node_modules/@types")],
+        ...options,
       },
       files: Object.keys(files),
     };

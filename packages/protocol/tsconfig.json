@@ -2,6 +2,9 @@
   "extends": "@micafox/configs/tsconfig/workspace.json",
   "compilerOptions": {
     "outDir": "${configDir}/dist/esm",
-    "tsBuildInfoFile": "${configDir}/dist/esm/tsconfig.tsbuildinfo"
+    "tsBuildInfoFile": "${configDir}/dist/esm/tsconfig.tsbuildinfo",
+    // The package ships no src/, so a map would point at files that are not there
+    "sourceMap": false,
+    "declarationMap": false
   }
 }
