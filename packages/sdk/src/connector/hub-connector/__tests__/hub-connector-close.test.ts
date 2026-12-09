@@ -151,7 +151,7 @@ describe("HubConnector close()", () => {
 
     expect(harness.messagesAt("warn")).toEqual([
       "the hub answered the WebSocket upgrade with HTTP 503",
-      expect.stringMatching(/^the hub answered the WebSocket upgrade with HTTP 503 \(repeated 1 times in \d+ s\)$/),
+      expect.stringMatching(/^the hub answered the WebSocket upgrade with HTTP 503 \(repeated 1 time in \d+ s\)$/),
     ]);
   });
 

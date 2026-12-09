@@ -20,7 +20,7 @@ interface Window {
   readonly message: string;
   // The plain context, not the caller's fields: a thrown error would pin its whole graph in memory for 60 s
   readonly context: LogContext;
-  readonly openedAt: number;
+  readonly openedAtMs: number;
   repeats: number;
 }
 
@@ -54,7 +54,7 @@ export class RepeatCollapser {
     const id = identify(level, fields.key, fields);
     const now = this.now();
     const open = this.windows.get(id);
-    if (open !== undefined && now < open.openedAt + WINDOW_MS) {
+    if (open !== undefined && now < open.openedAtMs + WINDOW_MS) {
       open.repeats += 1;
       return undefined;
     }
@@ -67,7 +67,7 @@ export class RepeatCollapser {
     }
     const oldestId = this.oldestId();
     const context = toLogContext(fields);
-    this.windows.set(id, { level, message, context, openedAt: now, repeats: 0 });
+    this.windows.set(id, { level, message, context, openedAtMs: now, repeats: 0 });
     if (this.oldestId() !== oldestId) {
       this.arm();
     }
@@ -94,7 +94,7 @@ export class RepeatCollapser {
       message: window.message,
       context: window.context,
       repeats: window.repeats,
-      elapsedSeconds: Math.round((now - window.openedAt) / 1000),
+      elapsedSeconds: Math.round((now - window.openedAtMs) / 1000),
     });
   }
 
@@ -114,15 +114,23 @@ export class RepeatCollapser {
     clearTimeout(this.timer);
     this.timer = undefined;
     for (const window of this.windows.values()) {
-      this.timer = setTimeout(
-        () => {
-          this.onTimer();
-        },
-        Math.max(0, window.openedAt + WINDOW_MS - this.now()),
-      );
-      // A pending summary must not keep the host app alive
-      this.timer.unref();
+      this.startTimer(Math.max(0, window.openedAtMs + WINDOW_MS - this.now()));
       return;
+    }
+  }
+
+  // arm() runs in log(), in a timer callback and in flush(), which close() calls, so this must not throw: a host that
+  // replaces setTimeout can return a timer without unref(), or throw. A pending summary must not keep the host app
+  // alive, so the timer is unref'd where it can be.
+  private startTimer(delayMs: number): void {
+    try {
+      this.timer = setTimeout(() => {
+        this.onTimer();
+      }, delayMs);
+      this.timer.unref();
+    } catch {
+      // Without unref() the timer can keep the process alive for at most 60 s; without a timer, the window ends with
+      // the next occurrence of its line, a flush or the window cap. Either is harmless next to a throw into the host.
     }
   }
 
@@ -140,7 +148,7 @@ export class RepeatCollapser {
   private endExpired(now: number): void {
     for (const [id, window] of this.windows) {
       // A timer can fire a little early; the window then waits for the next one
-      if (window.openedAt + WINDOW_MS > now) {
+      if (window.openedAtMs + WINDOW_MS > now) {
         return;
       }
       this.end(id, window, now);

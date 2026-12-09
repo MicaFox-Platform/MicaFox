@@ -93,7 +93,10 @@ describe("first occurrence and repeats", () => {
     logger.log("warn", "snapshot failed", { component: "debugger", key: "snapshot", breakpointId: "bp-1" });
     logger.log("warn", "snapshot failed", { component: "debugger", key: "snapshot", breakpointId: "bp-2" });
 
-    expect(app.calls).toHaveLength(2);
+    expect(app.calls).toEqual([
+      ["warn", "[micafox] debugger: snapshot failed", { component: "debugger", breakpointId: "bp-1" }],
+      ["warn", "[micafox] debugger: snapshot failed", { component: "debugger", breakpointId: "bp-2" }],
+    ]);
   });
 
   it("writes a line with a different error code in full", () => {
@@ -102,7 +105,24 @@ describe("first occurrence and repeats", () => {
     logger.log("warn", "hub unreachable", { component: "connector", key: "reconnect", error: connectionError });
     logger.log("warn", "hub unreachable", { component: "connector", key: "reconnect", error: timeoutError });
 
-    expect(app.calls).toHaveLength(2);
+    expect(app.calls).toEqual([
+      [
+        "warn",
+        "[micafox] connector: hub unreachable",
+        {
+          component: "connector",
+          error: { name: "Error", message: "connect ECONNREFUSED", code: "ECONNREFUSED", stack: connectionError.stack },
+        },
+      ],
+      [
+        "warn",
+        "[micafox] connector: hub unreachable",
+        {
+          component: "connector",
+          error: { name: "Error", message: "connect ETIMEDOUT", code: "ETIMEDOUT", stack: timeoutError.stack },
+        },
+      ],
+    ]);
   });
 
   it("counts a repeat with the same breakpointId and error code", () => {
@@ -115,7 +135,17 @@ describe("first occurrence and repeats", () => {
       error: Object.assign(new Error("again"), { code: "ECONNREFUSED" }),
     });
 
-    expect(app.calls).toHaveLength(1);
+    expect(app.calls).toEqual([
+      [
+        "warn",
+        "[micafox] debugger: snapshot failed",
+        {
+          component: "debugger",
+          breakpointId: "bp-1",
+          error: { name: "Error", message: "connect ECONNREFUSED", code: "ECONNREFUSED", stack: connectionError.stack },
+        },
+      ],
+    ]);
   });
 
   it("writes a line with the same key at another level in full", () => {
@@ -136,7 +166,7 @@ describe("first occurrence and repeats", () => {
 
     expect(messages(app.calls)).toEqual([
       "[micafox] connector: hub unreachable, retrying in 1 s",
-      "[micafox] connector: hub unreachable, retrying in 1 s (repeated 1 times in 60 s)",
+      "[micafox] connector: hub unreachable, retrying in 1 s (repeated 1 time in 60 s)",
     ]);
   });
 
@@ -146,7 +176,13 @@ describe("first occurrence and repeats", () => {
     logger.log("warn", "hook failed", { component: "debugger", key: "hook", error: { code: "A" } });
     logger.log("warn", "hook failed", { component: "debugger", key: "hook", error: { code: "B" } });
 
-    expect(app.calls).toHaveLength(1);
+    expect(app.calls).toEqual([
+      [
+        "warn",
+        "[micafox] debugger: hook failed",
+        { component: "debugger", error: { name: "NonError", message: "[object Object]" } },
+      ],
+    ]);
   });
 
   it("never collapses a line without a key", () => {
@@ -155,7 +191,10 @@ describe("first occurrence and repeats", () => {
     logger.log("warn", "hub unreachable", { component: "connector" });
     logger.log("warn", "hub unreachable", { component: "connector" });
 
-    expect(app.calls).toHaveLength(2);
+    expect(app.calls).toEqual([
+      ["warn", "[micafox] connector: hub unreachable", { component: "connector" }],
+      ["warn", "[micafox] connector: hub unreachable", { component: "connector" }],
+    ]);
   });
 });
 
@@ -200,7 +239,7 @@ describe("summary", () => {
 
     vi.advanceTimersByTime(60_000);
 
-    expect(app.calls[1]?.[1]).toBe("[micafox] connector: bad path /a%s (repeated 1 times in 60 s)");
+    expect(app.calls[1]?.[1]).toBe("[micafox] connector: bad path /a%s (repeated 1 time in 60 s)");
   });
 
   it("writes the summary as the message only to the default console", () => {
@@ -211,7 +250,7 @@ describe("summary", () => {
 
     vi.advanceTimersByTime(60_000);
 
-    expect(fallback.calls[1]).toEqual(["warn", "[micafox] connector: bad path /a%s (repeated 1 times in 60 s)"]);
+    expect(fallback.calls[1]).toEqual(["warn", "[micafox] connector: bad path /a%s (repeated 1 time in 60 s)"]);
   });
 
   it("keeps the first line's context when the caller changes its error afterwards", () => {
@@ -255,9 +294,9 @@ describe("summary", () => {
 
     expect(messages(app.calls)).toEqual([
       "[micafox] connector: hub unreachable",
-      "[micafox] connector: hub unreachable (repeated 1 times in 60 s)",
+      "[micafox] connector: hub unreachable (repeated 1 time in 60 s)",
       "[micafox] connector: hub unreachable",
-      "[micafox] connector: hub unreachable (repeated 1 times in 60 s)",
+      "[micafox] connector: hub unreachable (repeated 1 time in 60 s)",
     ]);
   });
 
@@ -271,7 +310,7 @@ describe("summary", () => {
 
     expect(messages(app.calls)).toEqual([
       "[micafox] connector: hub unreachable",
-      "[micafox] connector: hub unreachable (repeated 1 times in 61 s)",
+      "[micafox] connector: hub unreachable (repeated 1 time in 61 s)",
       "[micafox] connector: hub unreachable",
     ]);
   });
@@ -322,7 +361,7 @@ describe("window cap", () => {
     expect(app.calls.slice(written)).toEqual([
       [
         "warn",
-        "[micafox] debugger: snapshot failed (repeated 1 times in 5 s)",
+        "[micafox] debugger: snapshot failed (repeated 1 time in 5 s)",
         { component: "debugger", breakpointId: "bp-0", count: 1 },
       ],
       ["warn", "[micafox] debugger: snapshot failed", { component: "debugger", breakpointId: "bp-100" }],
@@ -384,6 +423,62 @@ describe("failing app logger", () => {
   });
 });
 
+// A host that replaces setTimeout, as jsdom and timer polyfills do, can return a number, which has no unref(), or
+// throw
+describe("a host that replaces setTimeout", () => {
+  it("writes the line, and does not throw out of log(), when setTimeout throws", () => {
+    const { app, logger } = setup();
+    // The stub is not a real setTimeout, which has overloads and a promisified form
+    vi.spyOn(globalThis, "setTimeout").mockImplementation(() => {
+      throw new Error("timers are disabled");
+    });
+
+    logger.log("warn", "hub unreachable", { component: "connector", key: "reconnect" });
+
+    expect(app.calls).toEqual([["warn", "[micafox] connector: hub unreachable", { component: "connector" }]]);
+  });
+
+  const useNumberTimers = (): Array<() => void> => {
+    const callbacks: Array<() => void> = [];
+    // The stub is not a real setTimeout, which has overloads and a promisified form
+    vi.spyOn(globalThis, "setTimeout").mockImplementation(((callback: () => void) => {
+      callbacks.push(callback);
+      return 1;
+    }) as unknown as typeof setTimeout);
+    return callbacks;
+  };
+
+  it("does not throw out of log() and still writes the line", () => {
+    const { app, logger } = setup();
+    useNumberTimers();
+
+    expect(() => {
+      logger.log("warn", "hub unreachable", { component: "connector", key: "reconnect" });
+    }).not.toThrow();
+    expect(app.calls).toEqual([["warn", "[micafox] connector: hub unreachable", { component: "connector" }]]);
+  });
+
+  it("does not throw out of the timer that ends a window while another window is still open", () => {
+    const { app, clock, logger } = setup();
+    const callbacks = useNumberTimers();
+    logger.log("warn", "hub unreachable", { component: "connector", key: "reconnect" });
+    logger.log("warn", "hub unreachable", { component: "connector", key: "reconnect" });
+    clock.skewMs = 30_000;
+    logger.log("warn", "message dropped", { component: "connector", key: "drop" });
+    logger.log("warn", "message dropped", { component: "connector", key: "drop" });
+    clock.skewMs = 60_000;
+
+    expect(() => {
+      callbacks[0]?.();
+    }).not.toThrow();
+    expect(messages(app.calls)).toEqual([
+      "[micafox] connector: hub unreachable",
+      "[micafox] connector: message dropped",
+      "[micafox] connector: hub unreachable (repeated 1 time in 60 s)",
+    ]);
+  });
+});
+
 describe("timer", () => {
   it("runs one timer for all open windows", () => {
     const { logger } = setup();
@@ -418,7 +513,7 @@ describe("timer", () => {
     expect(messages(app.calls)).toEqual([
       "[micafox] connector: hub unreachable",
       "[micafox] connector: message dropped",
-      "[micafox] connector: hub unreachable (repeated 1 times in 60 s)",
+      "[micafox] connector: hub unreachable (repeated 1 time in 60 s)",
     ]);
   });
 
@@ -445,7 +540,7 @@ describe("timer", () => {
 
     vi.advanceTimersByTime(60_000);
 
-    expect(messages(app.calls).at(-1)).toBe("[micafox] connector: hub unreachable (repeated 1 times in 60 s)");
+    expect(messages(app.calls).at(-1)).toBe("[micafox] connector: hub unreachable (repeated 1 time in 60 s)");
   });
 
   it("stops when no window is open", () => {

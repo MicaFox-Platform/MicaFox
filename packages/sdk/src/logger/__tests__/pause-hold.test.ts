@@ -261,7 +261,7 @@ describe("queued lines", () => {
 
     expect(messages(app.calls)).toEqual([
       "[micafox] connector: hub unreachable",
-      "[micafox] connector: hub unreachable (repeated 1 times in 60 s)",
+      "[micafox] connector: hub unreachable (repeated 1 time in 60 s)",
     ]);
   });
 
@@ -515,7 +515,7 @@ describe("flush", () => {
 
     expect(messages(app.calls)).toEqual([
       "[micafox] connector: hub unreachable",
-      "[micafox] connector: hub unreachable (repeated 1 times in 0 s)",
+      "[micafox] connector: hub unreachable (repeated 1 time in 0 s)",
     ]);
   });
 
@@ -533,7 +533,7 @@ describe("flush", () => {
     expect(messages(app.calls)).toEqual([
       "[micafox] connector: hub unreachable",
       "[micafox] debugger: snapshot failed",
-      "[micafox] connector: hub unreachable (repeated 1 times in 0 s)",
+      "[micafox] connector: hub unreachable (repeated 1 time in 0 s)",
     ]);
   });
 
