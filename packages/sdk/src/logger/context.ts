@@ -50,7 +50,9 @@ const readCode = (error: Error): string | undefined => {
 
 const isError = (value: unknown): value is Error => {
   try {
-    return value instanceof Error;
+    // An Error made in another realm, such as Node's own errors inside a vm context, is no `instanceof Error` here;
+    // its tag still says Error. Error.isError would tell, but Node 22 lacks it.
+    return value instanceof Error || Object.prototype.toString.call(value) === "[object Error]";
   } catch {
     // A Proxy whose getPrototypeOf trap throws
     return false;

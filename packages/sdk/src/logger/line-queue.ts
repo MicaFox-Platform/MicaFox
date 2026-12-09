@@ -11,7 +11,7 @@ export interface HeldLine {
 }
 
 /** The lines that did not fit in the queue: how many, and the component of the oldest. */
-export interface DroppedLines {
+interface DroppedLines {
   count: number;
   component: string;
 }

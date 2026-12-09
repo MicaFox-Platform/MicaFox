@@ -96,7 +96,8 @@ packages/sdk/src/logger/
    Before any options are set, the warning about `MICAFOX_LOG_LEVEL` carries the logger's owner and goes to
    `console`. Like every line, these warnings are written only when the resolved level lets `warn` through.
 5. `MICAFOX_LOG_LEVEL` takes the level names exactly; an empty value counts as unset. An invalid value is reported
-   once per logger, however often the options are set.
+   once per logger, however often the options are set. So is an invalid `logLevel` or `logger` option, until a valid
+   value or none comes in between: `configure()` and `run()` set the same options one after the other.
 
 ### Writing a line
 
@@ -121,9 +122,9 @@ packages/sdk/src/logger/
 2. Its first occurrence is logged in full and opens a 60 s window, timed by the monotonic clock so that a
    wall-clock step cannot stretch it. Repeats inside the window are only counted.
 3. When the window ends with repeats, one line at the same level says `<first message> (repeated N times in S s)`,
-   with the first line's context plus `count`. S is the window's age in whole seconds: 60 when it expires, less
-   when the cap or a flush ends it early, more when a blocked event loop delays the timer. A window without repeats
-   ends silently. The next occurrence is logged in full again.
+   or `(repeated 1 time in S s)` for one repeat, with the first line's context plus `count`. S is the window's age
+   in whole seconds: 60 when it expires, less when the cap or a flush ends it early, more when a blocked event loop
+   delays the timer. A window without repeats ends silently. The next occurrence is logged in full again.
 4. At most 100 windows are open. Opening another ends the oldest early, with its summary line.
 
 ### Holding lines during a pause

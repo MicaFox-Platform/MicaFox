@@ -53,10 +53,14 @@ export class HubConnector implements Connector {
     this.modules = modules;
     this.backoff = new Backoff(resolved.reconnect.minDelayMs, resolved.reconnect.maxDelayMs);
     this.statusHandlers = new HandlerList((error) => {
-      this.logger.log("error", "a status handler threw", { component: COMPONENT, error });
+      this.logger.log("error", "a status handler threw", { component: COMPONENT, key: "status-handler-threw", error });
     });
     this.messageHandlers = new HandlerList((error) => {
-      this.logger.log("error", "a message handler threw", { component: COMPONENT, error });
+      this.logger.log("error", "a message handler threw", {
+        component: COMPONENT,
+        key: "message-handler-threw",
+        error,
+      });
     });
     this.batcher = new Batcher(resolved, {
       logger,
@@ -231,7 +235,7 @@ export class HubConnector implements Connector {
       // ws throws only for options the URL check has already ruled out, so this is a bug like any other
       const code = readErrorCode(error);
       const message = `could not open a WebSocket to the hub${code === undefined ? "" : ` (${code})`}`;
-      this.onAttemptEnd({ level: "error", message, key: "hub-open-failed", isRejection: false });
+      this.onAttemptEnd({ level: "error", message, key: `hub-open-failed:${code ?? ""}`, isRejection: false });
     }
   }
 
@@ -318,10 +322,11 @@ export class HubConnector implements Connector {
     this.logger.log(level, message, { component: COMPONENT, key });
   }
 
-  // A bug in the connector itself: only the code is logged, since an error's message may quote a URL
+  // A bug in the connector itself: only the code is logged, since an error's message may quote a URL. The code is part
+  // of the key, so a second bug with another code is logged in full, not counted as a repeat of the first
   private logInternalError(error: unknown): void {
     const code = readErrorCode(error);
     const message = `the connector hit an unexpected error${code === undefined ? "" : ` (${code})`}`;
-    this.log("error", message, "internal-error");
+    this.log("error", message, `internal-error:${code ?? ""}`);
   }
 }

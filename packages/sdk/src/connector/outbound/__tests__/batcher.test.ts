@@ -200,6 +200,28 @@ describe("Batcher queueing", () => {
     });
   });
 
+  it("logs a message that fails to serialize for another reason in full, not as a repeat of the first", () => {
+    const { batcher, lines } = createBatcher();
+    // Not a literal at the call, so the extra `toJSON` is no excess property
+    const failingWith = (code: string): Message => {
+      const message = {
+        ...status("bp-1"),
+        toJSON: () => {
+          throw Object.assign(new Error("toJSON failed"), { code });
+        },
+      };
+      return message;
+    };
+
+    batcher.enqueue(failingWith("ERR_TEST_A"));
+    batcher.enqueue(failingWith("ERR_TEST_B"));
+
+    expect(lines).toEqual([
+      "a message that cannot be serialized was dropped (ERR_TEST_A)",
+      "a message that cannot be serialized was dropped (ERR_TEST_B)",
+    ]);
+  });
+
   it("keeps messages until a target is attached", () => {
     const { batcher } = createBatcher();
     const target = createTarget();

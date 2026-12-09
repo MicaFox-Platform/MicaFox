@@ -98,6 +98,22 @@ describe("HubConnector receiving", () => {
     });
   });
 
+  it("logs a handler that throws on every message once in full", async () => {
+    const hub = await hubs.start();
+    const { harness, connection } = await connectFully(hubs, hub, { reconnect: RECONNECT });
+    harness.connector.onMessage(() => {
+      throw new Error("handler failed");
+    });
+    const received = receive(harness.connector, 3);
+
+    connection.socket.send(JSON.stringify(createBreakpoints("bp-1")));
+    connection.socket.send(JSON.stringify(createBreakpoints("bp-2")));
+    connection.socket.send(JSON.stringify(createBreakpoints("bp-3")));
+    await received;
+
+    expect(harness.messagesAt("error")).toEqual(["a message handler threw"]);
+  });
+
   it("passes no message to handlers once a handler has called close()", async () => {
     const hub = await hubs.start();
     const { harness, connection } = await connectFully(hubs, hub, { reconnect: RECONNECT });

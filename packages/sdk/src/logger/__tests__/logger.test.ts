@@ -1,5 +1,6 @@
 import { Console } from "node:console";
 import { Writable } from "node:stream";
+import vm from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createLogger, type Logger } from "../index.js";
@@ -170,6 +171,69 @@ describe("invalid options", () => {
     expect(logger.enabled("debug")).toBe(false);
   });
 
+  it("warns about the same invalid logLevel only once however often set() is called", () => {
+    const { app, logger } = setup();
+
+    logger.set({ logger: app.logger, logLevel: "verbose" }, "debugger");
+    logger.set({ logger: app.logger, logLevel: "verbose" }, "debugger");
+
+    expect(app.calls).toEqual([
+      [
+        "warn",
+        "[micafox] debugger: logLevel must be one of debug, info, warn, error or silent; using warn",
+        { component: "debugger" },
+      ],
+    ]);
+  });
+
+  it("warns about an invalid logLevel again after a valid one came in between", () => {
+    const { app, logger } = setup();
+
+    logger.set({ logger: app.logger, logLevel: "verbose" }, "debugger");
+    logger.set({ logger: app.logger, logLevel: "debug" }, "debugger");
+    logger.set({ logger: app.logger, logLevel: "verbose" }, "debugger");
+
+    expect(app.calls.map(([, message]) => message)).toEqual([
+      "[micafox] debugger: logLevel must be one of debug, info, warn, error or silent; using warn",
+      "[micafox] debugger: logLevel must be one of debug, info, warn, error or silent; using warn",
+    ]);
+  });
+
+  it("warns about the same invalid logger only once however often set() is called", () => {
+    const { fallback, logger } = setup();
+
+    logger.set({ logger: {} }, "debugger");
+    logger.set({ logger: {} }, "debugger");
+
+    expect(fallback.calls).toEqual([
+      ["warn", "[micafox] debugger: logger must be an object with debug, info, warn and error methods; using console"],
+    ]);
+  });
+
+  it("warns about an invalid logger again after a valid one came in between", () => {
+    const { app, fallback, logger } = setup();
+
+    logger.set({ logger: {} }, "debugger");
+    logger.set({ logger: app.logger }, "debugger");
+    logger.set({ logger: {} }, "debugger");
+
+    expect(fallback.calls).toEqual([
+      ["warn", "[micafox] debugger: logger must be an object with debug, info, warn and error methods; using console"],
+      ["warn", "[micafox] debugger: logger must be an object with debug, info, warn and error methods; using console"],
+    ]);
+  });
+
+  it("warns about an invalid logger once a later set() lets warn through, when the level first dropped it", () => {
+    const { fallback, logger } = setup();
+
+    logger.set({ logger: {}, logLevel: "error" }, "debugger");
+    logger.set({ logger: {}, logLevel: "warn" }, "debugger");
+
+    expect(fallback.calls).toEqual([
+      ["warn", "[micafox] debugger: logger must be an object with debug, info, warn and error methods; using console"],
+    ]);
+  });
+
   it("warns to console with the caller's component and uses console when logger lacks a method", () => {
     const { fallback, logger } = setup();
 
@@ -330,7 +394,9 @@ describe("message", () => {
 
     logger.log("warn", "hub unreachable, retrying in 4 s", { component: "connector" });
 
-    expect(app.calls[0]?.[1]).toBe("[micafox] connector: hub unreachable, retrying in 4 s");
+    expect(app.calls).toEqual([
+      ["warn", "[micafox] connector: hub unreachable, retrying in 4 s", { component: "connector" }],
+    ]);
   });
 
   it("passes % as is to a passed logger", () => {
@@ -339,7 +405,9 @@ describe("message", () => {
 
     logger.log("warn", "GET /orders%20new failed: %s %o", { component: "connector" });
 
-    expect(app.calls[0]?.[1]).toBe("[micafox] connector: GET /orders%20new failed: %s %o");
+    expect(app.calls).toEqual([
+      ["warn", "[micafox] connector: GET /orders%20new failed: %s %o", { component: "connector" }],
+    ]);
   });
 
   it("passes % as is to the default console, which prints a single argument unformatted", () => {
@@ -435,10 +503,14 @@ describe("message", () => {
 });
 
 describe("context", () => {
+  // Returns the context of the one line written; the line itself is checked here, so no test misses a second line
   const logError = (error: unknown): unknown => {
     const { app, logger } = setup();
     logger.set({ logger: app.logger }, "debugger");
     logger.log("warn", "snapshot failed", { component: "debugger", error });
+    expect(app.calls.map(([level, message]) => [level, message])).toEqual([
+      ["warn", "[micafox] debugger: snapshot failed"],
+    ]);
     return app.calls[0]?.[2];
   };
 
@@ -456,6 +528,22 @@ describe("context", () => {
     expect(context).toEqual({
       component: "debugger",
       error: { name: "TypeError", message: "bad frame", code: "42", stack: error.stack },
+    });
+  });
+
+  it("describes an Error made in another realm, such as Node's own errors in a vm context, as an Error", () => {
+    const error: unknown = vm.runInNewContext('Object.assign(new TypeError("bad frame"), { code: "ECONNREFUSED" })');
+
+    const context = logError(error);
+
+    expect(context).toEqual({
+      component: "debugger",
+      error: {
+        name: "TypeError",
+        message: "bad frame",
+        code: "ECONNREFUSED",
+        stack: expect.stringContaining("bad frame") as string,
+      },
     });
   });
 
@@ -540,11 +628,31 @@ describe("context", () => {
 
     logger.log("warn", "condition failed", { component: "debugger", breakpointId: "bp-1" });
 
-    expect(app.calls[0]?.[2]).toEqual({ component: "debugger", breakpointId: "bp-1" });
+    expect(app.calls).toEqual([
+      ["warn", "[micafox] debugger: condition failed", { component: "debugger", breakpointId: "bp-1" }],
+    ]);
   });
 });
 
 describe("safe call", () => {
+  it("does not throw out of log() when a dependency of the logger throws", () => {
+    const app = createRecorder();
+    const failingClock = (): number => {
+      throw new Error("clock failed");
+    };
+    const logger = createLogger({
+      component: "connector",
+      env: {},
+      console: createRecorder().logger,
+      now: failingClock,
+    });
+    logger.set({ logger: app.logger }, "connector");
+
+    expect(() => {
+      logger.log("warn", "hub unreachable", { component: "connector", key: "reconnect" });
+    }).not.toThrow();
+  });
+
   it("ignores a logger method that throws and does not log the failure", () => {
     const { fallback, logger } = setup();
     logger.set({ logger: createThrowingLogger() }, "debugger");

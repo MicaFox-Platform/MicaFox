@@ -58,7 +58,11 @@ export class SdkLogger {
   private threshold: number | undefined;
   private target: Logger;
   private passesContext = false;
+  // An invalid option is reported once, until a valid or unset one comes in between: the debugger calls set() from
+  // configure() and again from run(). Flags, not the values, so no object of the app is kept alive.
+  private hasReportedInvalidOption = false;
   private hasReportedInvalidEnv = false;
+  private hasReportedInvalidLogger = false;
   private readonly owner: string;
   private readonly env: Environment;
   private readonly defaultConsole: Logger;
@@ -88,7 +92,12 @@ export class SdkLogger {
     this.passesContext = appLogger !== undefined;
 
     this.reportInvalidLevel(resolved, component);
-    if (logger !== undefined && appLogger === undefined) {
+    const isLoggerInvalid = logger !== undefined && appLogger === undefined;
+    if (!isLoggerInvalid) {
+      this.hasReportedInvalidLogger = false;
+    } else if (!this.hasReportedInvalidLogger && this.enabled("warn")) {
+      // Set only once the warning is written: a level that drops it, such as `error`, leaves it to a later set()
+      this.hasReportedInvalidLogger = true;
       this.log("warn", INVALID_LOGGER, { component });
     }
   }
@@ -100,14 +109,18 @@ export class SdkLogger {
 
   /** Writes `[micafox] <component>: <message>` and its context, unless `level` is below the threshold. */
   log(level: LineLevel, message: string, fields: LineFields): void {
-    // Return before `fields` is read: a line below the level costs one comparison
-    if (rankOf(level) < this.currentThreshold()) {
-      return;
-    }
+    try {
+      // Return before `fields` is read: a line below the level costs one comparison
+      if (rankOf(level) < this.currentThreshold()) {
+        return;
+      }
 
-    const context = this.collapser.admit(level, message, fields);
-    if (context !== undefined) {
-      this.write(level, message, context);
+      const context = this.collapser.admit(level, message, fields);
+      if (context !== undefined) {
+        this.write(level, message, context);
+      }
+    } catch {
+      // The logger never throws into the host app, and a line about the logger itself has nowhere safer to go
     }
   }
 
@@ -169,7 +182,8 @@ export class SdkLogger {
   private logSummary({ level, message, context, repeats, elapsedSeconds }: RepeatSummary): void {
     // set() may have raised the level since the first line was written
     if (this.enabled(level)) {
-      this.write(level, `${message} (repeated ${String(repeats)} times in ${String(elapsedSeconds)} s)`, {
+      const times = repeats === 1 ? "1 time" : `${String(repeats)} times`;
+      this.write(level, `${message} (repeated ${times} in ${String(elapsedSeconds)} s)`, {
         ...context,
         count: repeats,
       });
@@ -188,14 +202,15 @@ export class SdkLogger {
     return this.threshold;
   }
 
-  // The environment does not change between set() calls, so its warning is written once per logger
+  // The environment does not change between set() calls, so its warning is written once per logger; one about the
+  // option is written again only after a valid or unset option has come in between
   private reportInvalidLevel({ invalidSource }: ResolvedLevel, component: string): void {
-    if (invalidSource === undefined || (invalidSource === "env" && this.hasReportedInvalidEnv)) {
-      return;
-    }
-
+    const isRepeat = invalidSource === "option" ? this.hasReportedInvalidOption : this.hasReportedInvalidEnv;
+    this.hasReportedInvalidOption = invalidSource === "option";
     this.hasReportedInvalidEnv ||= invalidSource === "env";
-    this.log("warn", INVALID_LEVEL_WARNINGS[invalidSource], { component });
+    if (invalidSource !== undefined && !isRepeat) {
+      this.log("warn", INVALID_LEVEL_WARNINGS[invalidSource], { component });
+    }
   }
 }
 
