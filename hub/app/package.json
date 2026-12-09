@@ -1,6 +1,6 @@
 {
   "name": "@micafox/hub",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "private": true,
   "description": "The MicaFox hub app: the hub and basic hub builds, the image, Compose setup and Helm chart",
   "type": "module",
