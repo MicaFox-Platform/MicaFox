@@ -145,6 +145,76 @@ describe("resolveConnectorConfig options", () => {
     });
   });
 
+  it.each([
+    { name: "reconnect.minDelayMs", passed: { reconnect: { minDelayMs: 2 ** 31 } }, fallback: 1000 },
+    { name: "reconnect.maxDelayMs", passed: { reconnect: { maxDelayMs: 2 ** 32 } }, fallback: 30_000 },
+    { name: "batch.flushIntervalMs", passed: { batch: { flushIntervalMs: 2 ** 31 } }, fallback: 100 },
+    { name: "closeTimeoutMs", passed: { closeTimeoutMs: Number.MAX_SAFE_INTEGER }, fallback: 5000 },
+  ])("warns and uses the default when $name is more than setTimeout takes", ({ name, passed, fallback }) => {
+    const { options, warnings } = resolve(passed);
+
+    expect({ ...options.reconnect, ...options.batch, closeTimeoutMs: options.closeTimeoutMs, warnings }).toEqual({
+      ...DEFAULT_OPTIONS.reconnect,
+      ...DEFAULT_OPTIONS.batch,
+      closeTimeoutMs: DEFAULT_OPTIONS.closeTimeoutMs,
+      warnings: [`[micafox] connector: ${name} must be at most 2147483647; using ${String(fallback)}`],
+    });
+  });
+
+  it("accepts the longest delay setTimeout takes", () => {
+    const { options, warnings } = resolve({ closeTimeoutMs: 2_147_483_647 });
+
+    expect({ closeTimeoutMs: options.closeTimeoutMs, warnings }).toEqual({
+      closeTimeoutMs: 2_147_483_647,
+      warnings: [],
+    });
+  });
+
+  it("warns and uses one MiB for batch.maxBytes above what a hub accepts in a frame", () => {
+    const { options, warnings } = resolve({ batch: { maxBytes: 4_194_304 } });
+
+    expect({ maxBytes: options.batch.maxBytes, warnings }).toEqual({
+      maxBytes: 1_048_576,
+      warnings: ["[micafox] connector: batch.maxBytes must be at most 1048576; using 1048576"],
+    });
+  });
+
+  it("lets batch.maxBytes reach a buffer.maxBytes above one MiB", () => {
+    const { options, warnings } = resolve({ buffer: { maxBytes: 8_388_608 }, batch: { maxBytes: 8_388_608 } });
+
+    expect({ maxBytes: options.batch.maxBytes, warnings }).toEqual({ maxBytes: 8_388_608, warnings: [] });
+  });
+
+  it("warns and uses buffer.maxBytes for batch.maxBytes above a buffer.maxBytes over one MiB", () => {
+    const { options, warnings } = resolve({ buffer: { maxBytes: 8_388_608 }, batch: { maxBytes: 8_388_609 } });
+
+    expect({ maxBytes: options.batch.maxBytes, warnings }).toEqual({
+      maxBytes: 8_388_608,
+      warnings: ["[micafox] connector: batch.maxBytes must be at most 8388608; using 8388608"],
+    });
+  });
+
+  it("warns and uses the group's defaults when a group is a revoked Proxy", () => {
+    const { proxy, revoke } = Proxy.revocable({}, {});
+    revoke();
+
+    const { options, warnings } = resolve({ batch: proxy });
+
+    expect({ batch: options.batch, warnings }).toEqual({
+      batch: DEFAULT_OPTIONS.batch,
+      warnings: ["[micafox] connector: batch must be an object; using its defaults"],
+    });
+  });
+
+  it("warns and uses the group's defaults when a group is an array", () => {
+    const { options, warnings } = resolve({ batch: [100, 65_536] });
+
+    expect({ batch: options.batch, warnings }).toEqual({
+      batch: DEFAULT_OPTIONS.batch,
+      warnings: ["[micafox] connector: batch must be an object; using its defaults"],
+    });
+  });
+
   it("warns and uses the group's defaults when a group is not an object", () => {
     const { options, warnings } = resolve({ buffer: 500 });
 

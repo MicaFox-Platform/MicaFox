@@ -33,7 +33,8 @@ Each option is resolved once, in the constructor: the passed value, then its env
 default. An empty string counts as unset. A passed value that is invalid is ignored with a warning, and its
 environment variable is not read. Only values that differ per deployment have an environment variable. See
 [ADR 0003](../../adr/sdk/0003-configure-the-sdk-from-options-then-env.md). Every number option must be a finite
-integer of at least 1, and `reconnect.minDelayMs` must not exceed `reconnect.maxDelayMs`.
+integer of at least 1, and an option in milliseconds (`…Ms`) at most `2147483647`, the longest delay a timer takes.
+`reconnect.minDelayMs` must not exceed `reconnect.maxDelayMs`.
 
 - `options.url` — `string`, env `MICAFOX_HUB_URL`. The hub's WebSocket URL, `ws://` or `wss://`; userinfo and a
   fragment in it are not sent. No default.
@@ -65,7 +66,8 @@ integer of at least 1, and `reconnect.minDelayMs` must not exceed `reconnect.max
 - `options.batch.maxMessages` — `number`, default `100`. A batch is sent when it reaches any of the three batch
   limits.
 - `options.batch.maxBytes` — `number`, default `65536` (64 KiB). UTF-8 size of one frame, `batch` envelope
-  included. A larger single message is sent on its own.
+  included. A larger single message is sent on its own. At most the larger of 1 MiB and `buffer.maxBytes`, the frame
+  size a hub accepts, see [`Hello`](../protocol.md#hello); a higher value logs a warning and that limit is used.
 - `options.batch.flushIntervalMs` — `number`, default `100`. The longest a message waits for its batch.
 - `options.rateLimit.bytesPerSecond` — `number`, default `1048576` (1 MiB/s). Average outgoing rate, with bursts
   of up to one second's worth; messages wait in the buffer until the budget allows them.
@@ -112,15 +114,17 @@ repeated within 60 s is logged once in full, then as one summary line with a cou
 - An invalid number option, `logger`, `logLevel`, `MICAFOX_LOG_LEVEL`, `labels` entry or `MICAFOX_LABELS` entry: a
   warning is logged and the default is used or the entry is skipped. `reconnect.minDelayMs` above
   `reconnect.maxDelayMs`: a warning, and both defaults are used.
-- `options`, an option group such as `buffer`, or `labels` that is not an object: a warning, and the defaults are
-  used. `url`, `token` or `service` that is not a string: a warning without the value, and the option stays unset.
+- `options` that is not an object, or an option group such as `buffer`, or `labels`, that is not an object or is an
+  array: a warning, and the defaults are used. `url`, `token` or `service` that is not a string: a warning without
+  the value, and the option stays unset.
 - An option whose getter throws: a warning, and the option counts as unset.
 - The hub is unreachable, the TLS handshake fails, the upgrade gets another HTTP status, the hub sends no
   `welcome` within 10 s, the connection drops or the hub stops answering pings: the status becomes
   `disconnected`, a warning is logged and the connector reconnects.
 - The hub rejects the token (HTTP 401 or 403), sends a frame before `welcome` or a `welcome` of another protocol
-  version, closes with `incompatibleVersion` or `protocolError`, or sends a frame over 1 MiB: an error is logged,
-  the reconnect delay jumps to `reconnect.maxDelayMs`, and the connector keeps retrying.
+  version, breaks the WebSocket protocol before `welcome`, such as with a text frame that is not UTF-8, closes with
+  `incompatibleVersion` or `protocolError`, or sends a frame over 1 MiB: an error is logged, the reconnect delay
+  jumps to `reconnect.maxDelayMs`, and the connector keeps retrying.
 - The hub sends a message of another protocol version after `welcome`: the connector closes the session with
   `protocolError`, logs an error, the reconnect delay jumps to `reconnect.maxDelayMs`, and it keeps retrying.
 - A message that cannot be serialized, because `JSON.stringify` throws or returns no string, such as for

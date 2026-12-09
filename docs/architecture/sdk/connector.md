@@ -125,10 +125,10 @@ other folder.
    between half and all of the current delay.
    - unreachable hub, TLS error, an HTTP status other than 101, 401 or 403 on the upgrade, or no `welcome` within
      10 s: a warning;
-   - HTTP 401 or 403 on the upgrade, a frame before `welcome` or a `welcome` of another version, a message of another
-     version after `welcome`, close code `incompatibleVersion` or `protocolError`, or an incoming frame over 1 MiB: an
-     error, and the delay jumps to `reconnect.maxDelayMs`. The connector keeps trying, so it recovers when the token
-     or the hub is fixed.
+   - HTTP 401 or 403 on the upgrade, a frame before `welcome` or a `welcome` of another version, a WebSocket protocol
+     error before `welcome` such as a text frame that is not UTF-8, a message of another version after `welcome`,
+     close code `incompatibleVersion` or `protocolError`, or an incoming frame over 1 MiB: an error, and the delay
+     jumps to `reconnect.maxDelayMs`. The connector keeps trying, so it recovers when the token or the hub is fixed.
 
 ### Sending a message
 

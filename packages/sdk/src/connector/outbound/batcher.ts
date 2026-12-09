@@ -90,7 +90,11 @@ export class Batcher {
     const serialized = serialize(message);
     if (!serialized.ok) {
       const code = serialized.code === undefined ? "" : ` (${serialized.code})`;
-      this.log("error", `a message that cannot be serialized was dropped${code}`, "send-unserializable");
+      this.log(
+        "error",
+        `a message that cannot be serialized was dropped${code}`,
+        `send-unserializable:${serialized.code ?? ""}`,
+      );
       return;
     }
 

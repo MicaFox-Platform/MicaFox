@@ -58,6 +58,23 @@ describe("HubConnector failures before welcome", () => {
     });
   });
 
+  it("logs an error and waits the longest delay after a first frame that is not valid UTF-8", async () => {
+    const hub = await hubs.start();
+    const { harness, connection } = await connectAndHello(hub);
+    const disconnected = harness.nextStatus("disconnected");
+
+    // A text frame whose bytes break UTF-8: ws rejects it on arrival, before the connector reads it
+    connection.socket.send(Buffer.from([0xff, 0xfe]), { binary: false });
+    await disconnected;
+    const waitMs = await advanceToReconnect(harness);
+
+    expect({ errors: harness.messagesAt("error"), warnings: harness.messagesAt("warn"), waitMs }).toEqual({
+      errors: ["the hub broke the WebSocket protocol before welcome (WS_ERR_INVALID_UTF8)"],
+      warnings: [],
+      waitMs: RECONNECT.maxDelayMs,
+    });
+  });
+
   it("closes with protocolError after a binary frame", async () => {
     const hub = await hubs.start();
     const { harness, connection } = await connectAndHello(hub);

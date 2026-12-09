@@ -62,6 +62,16 @@ describe("TokenBucket", () => {
     expect({ fullWaitMs, debtWaitMs: bucket.waitMs(100) }).toEqual({ fullWaitMs: 400, debtWaitMs: 1600 });
   });
 
+  it("never waits longer than setTimeout takes, however deep the debt", () => {
+    const clock = createClock();
+    const bucket = new TokenBucket(1, clock.now);
+    bucket.take(10_000_000);
+
+    const waitMs = bucket.waitMs(1);
+
+    expect(waitMs).toBe(2_147_483_647);
+  });
+
   it("holds at most one second's worth however long it is idle", () => {
     const clock = createClock();
     const bucket = new TokenBucket(BYTES_PER_SECOND, clock.now);

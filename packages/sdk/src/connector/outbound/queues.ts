@@ -53,26 +53,6 @@ const FRAME_OVERHEAD_BYTES = FRAME_START.length + FRAME_END.length;
 const toFrameBytes = (count: number, messageBytes: number): number =>
   count === 1 ? messageBytes : FRAME_OVERHEAD_BYTES + messageBytes + count - 1;
 
-// Removes and returns the first `count` messages of the control queue, in order. A Map keeps insertion order and
-// replaces a key in place; V8 skips deleted entries on each iteration until it rehashes, which the cap of 200 keeps
-// cheap. The data buffer, which has no such cap, is a Fifo instead.
-const takeFirstControl = (queue: Map<string, QueuedMessage>, count: number): QueuedMessage[] => {
-  const taken: QueuedMessage[] = [];
-  for (const [key, message] of queue) {
-    if (taken.length === count) {
-      break;
-    }
-
-    taken.push(message);
-    queue.delete(key);
-  }
-
-  return taken;
-};
-
-const takeFirstData = (queue: Fifo<QueuedMessage>, count: number): QueuedMessage[] =>
-  Array.from({ length: count }, () => queue.shift()).filter((message) => message !== undefined);
-
 const isAgreed = (message: QueuedMessage, modules: ReadonlySet<string>): boolean =>
   message.module !== undefined && modules.has(message.module);
 
@@ -121,7 +101,7 @@ export class SendQueues {
 
     const droppedCount = replaced === undefined && this.control.size >= CONTROL_MAX_MESSAGES ? 1 : 0;
     if (droppedCount === 1) {
-      this.controlBytes -= sumBytes(takeFirstControl(this.control, 1));
+      this.controlBytes -= sumBytes(this.takeFirstControl(1));
     }
 
     this.control.set(key, message);
@@ -140,7 +120,7 @@ export class SendQueues {
 
     let droppedCount = 0;
     while (this.data.size >= this.buffer.maxMessages || this.dataBytes + message.bytes > this.buffer.maxBytes) {
-      this.dataBytes -= sumBytes(takeFirstData(this.data, 1));
+      this.dataBytes -= sumBytes(this.takeFirstData(1));
       droppedCount += 1;
     }
 
@@ -179,8 +159,8 @@ export class SendQueues {
       return undefined;
     }
 
-    const control = takeFirstControl(this.control, plan.controlCount);
-    const data = takeFirstData(this.data, plan.dataCount);
+    const control = this.takeFirstControl(plan.controlCount);
+    const data = this.takeFirstData(plan.dataCount);
     this.controlBytes -= sumBytes(control);
     this.dataBytes -= sumBytes(data);
     const texts = [...control, ...data].filter((message) => isAgreed(message, modules)).map((message) => message.text);
@@ -190,6 +170,27 @@ export class SendQueues {
 
     const text = texts.length === 1 ? texts.join("") : `${FRAME_START}${texts.join(",")}${FRAME_END}`;
     return { text, bytes: plan.bytes };
+  }
+
+  // Removes and returns the first `count` messages of the control queue, in order. A Map keeps insertion order and
+  // replaces a key in place; V8 skips deleted entries on each iteration until it rehashes, which the cap of 200 keeps
+  // cheap. The data buffer, which has no such cap, is a Fifo instead.
+  private takeFirstControl(count: number): QueuedMessage[] {
+    const taken: QueuedMessage[] = [];
+    for (const [key, message] of this.control) {
+      if (taken.length === count) {
+        break;
+      }
+
+      taken.push(message);
+      this.control.delete(key);
+    }
+
+    return taken;
+  }
+
+  private takeFirstData(count: number): QueuedMessage[] {
+    return Array.from({ length: count }, () => this.data.shift()).filter((message) => message !== undefined);
   }
 
   // A batch is a prefix of the control queue, then a prefix of the data buffer: it stops at the first message that

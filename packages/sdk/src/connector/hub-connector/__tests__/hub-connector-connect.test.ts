@@ -170,6 +170,24 @@ describe("HubConnector connect()", () => {
     });
   });
 
+  it("logs a status handler that throws on every change once in full, then as a summary of the repeats", async () => {
+    const hub = await hubs.start();
+    const { connector, messagesAt } = createHarness(hubs, { url: hub.url });
+    connector.onStatus(() => {
+      throw new Error("status handler failed");
+    });
+
+    connector.connect();
+    await Promise.resolve();
+    await connector.close();
+
+    // The logger's clock is the real monotonic one, so the window's age depends on the machine
+    expect(messagesAt("error")).toEqual([
+      "a status handler threw",
+      expect.stringMatching(/^a status handler threw \(repeated 1 time in \d+ s\)$/) as string,
+    ]);
+  });
+
   it("logs a status handler whose promise rejects, and nothing escapes to the process", async () => {
     const hub = await hubs.start();
     const { connector, messagesAt } = createHarness(hubs, { url: hub.url });
@@ -205,6 +223,25 @@ describe("HubConnector connect()", () => {
     connector.send(message as unknown as Message);
 
     expect({ debug: messagesAt("debug"), error: messagesAt("error") }).toEqual(lines);
+  });
+
+  it("logs an unexpected error with another code in full, not as a repeat of the first", () => {
+    const { connector, messagesAt } = createHarness(hubs, {});
+    const failingWith = (code: string): object =>
+      Object.defineProperty({}, "type", {
+        get: () => {
+          throw Object.assign(new Error("getter failed"), { code });
+        },
+      });
+
+    // An app in plain JavaScript can pass anything
+    connector.send(failingWith("ERR_TEST_A") as Message);
+    connector.send(failingWith("ERR_TEST_B") as Message);
+
+    expect(messagesAt("error")).toEqual([
+      "the connector hit an unexpected error (ERR_TEST_A)",
+      "the connector hit an unexpected error (ERR_TEST_B)",
+    ]);
   });
 
   it("stops calling a status handler after its remover runs", async () => {

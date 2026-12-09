@@ -48,25 +48,26 @@ type SocketOptions = ClientOptions & { closeTimeout: number };
 // What ws passes to `createConnection`: the request options, where `path` is the HTTP path
 type ConnectOptions = TcpNetConnectOpts & ConnectionOptions & { path?: string };
 
-// Replaces ws's own netConnect/tlsConnect so the socket is unref'd before it connects: the connector never keeps
-// the host process alive. When the host resolves to several addresses, as localhost does, Node gives each next
-// attempt a new handle that is ref'd again, so every attempt is unref'd too. `path` is dropped: net.connect would
-// take it for a Unix socket.
-const createUnrefConnection =
-  (isSecure: boolean) =>
-  (options: ConnectOptions): Socket => {
-    const socket = isSecure
-      ? tlsConnect({ ...options, path: undefined, servername: toServername(options.host) })
-      : netConnect({ ...options, path: undefined });
+// ws's own netConnect and tlsConnect are replaced by the two functions below so that the socket is unref'd before it
+// connects: the connector never keeps the host process alive. When the host resolves to several addresses, as
+// localhost does, Node gives each next attempt a new handle that is ref'd again, so every attempt is unref'd too.
+const unrefSocket = (socket: Socket): Socket => {
+  socket.unref();
+  socket.on("connectionAttempt", () => {
     socket.unref();
-    socket.on("connectionAttempt", () => {
-      socket.unref();
-    });
-    return socket;
-  };
+  });
+  return socket;
+};
 
 // SNI takes a name only; an IP there makes Node print a deprecation warning to the host's stderr
 const toServername = (host: string | undefined): string => (host === undefined || isIP(host) !== 0 ? "" : host);
+
+// `path` is dropped from the options: net.connect would take it for a Unix socket
+const createUnrefTlsConnection = (options: ConnectOptions): Socket =>
+  unrefSocket(tlsConnect({ ...options, path: undefined, servername: toServername(options.host) }));
+
+const createUnrefTcpConnection = (options: ConnectOptions): Socket =>
+  unrefSocket(netConnect({ ...options, path: undefined }));
 
 const createSocketOptions = ({ target, token }: AttemptSettings): SocketOptions => ({
   headers: token === undefined ? {} : { authorization: `Bearer ${token}` },
@@ -77,7 +78,9 @@ const createSocketOptions = ({ target, token }: AttemptSettings): SocketOptions 
   handshakeTimeout: HANDSHAKE_TIMEOUT_MS,
   closeTimeout: CLOSING_HANDSHAKE_TIMEOUT_MS,
   // ws types this as net.createConnection with all its overloads; ws itself calls it with one options object
-  createConnection: createUnrefConnection(target.isSecure) as ClientOptions["createConnection"],
+  createConnection: (target.isSecure
+    ? createUnrefTlsConnection
+    : createUnrefTcpConnection) as ClientOptions["createConnection"],
 });
 
 // With ws's default binaryType every message is one Buffer
@@ -235,7 +238,8 @@ export class Attempt {
   }
 
   private onError(error: Error): void {
-    if (readErrorCode(error) === "WS_ERR_UNSUPPORTED_MESSAGE_LENGTH") {
+    const code = readErrorCode(error);
+    if (code === "WS_ERR_UNSUPPORTED_MESSAGE_LENGTH") {
       const message = "the hub sent a frame over 1 MiB";
       this.end({ level: "error", message, key: "hub-frame-too-large", isRejection: true });
       return;
@@ -243,6 +247,14 @@ export class Attempt {
 
     if (this.isWelcomed()) {
       this.end(describeError("warn", "the connection to the hub dropped", { key: "hub-dropped", error }));
+      return;
+    }
+
+    // Only ws's receiver raises a WS_ERR_ code, so the upgrade has succeeded: the hub broke the protocol, like one
+    // that sends anything but a welcome first. A failure to connect has no such code.
+    if (code?.startsWith("WS_ERR_") === true) {
+      const message = `the hub broke the WebSocket protocol before welcome (${code})`;
+      this.end({ level: "error", message, key: `hub-protocol-error:${code}`, isRejection: true });
       return;
     }
 
